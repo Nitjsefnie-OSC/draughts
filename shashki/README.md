@@ -5,7 +5,7 @@ An engine for Russian draughts, written for speed. No dependencies; needs Rust 1
 ```
 cargo build --release
 target/release/shashki                                   # play, with commands like those of UCI
-target/release/shashki tables build --pieces 6 --out db  # exact endgames; 2.6 GB, takes minutes
+target/release/shashki tables build --pieces 6 --out db  # exact endgames; 2.7 GB, takes minutes
 target/release/shashki help
 ```
 
@@ -49,11 +49,32 @@ A second pass, measured on an Intel Core Ultra 7 155H in games with a 16 MB tabl
 positions a move, takes about 8% less time per position with a width-256 network and, at 50,000 a move, about 30% less
 with a network with more layers. The same positions are searched.
 
+A third pass, on the same laptop: champion 6 with the options of the website takes about 27% fewer processor cycles for
+the same searches of 60,000 positions, loading included, champion 5 about 13%, and self-play as the data collection runs
+it about 13%. On Kaggle's processor, in time: champion 6 with these options 22 to 25% less, champion 5 12 to 15%, self-play
+9 to 12%.
+
 Heap: a search makes a few dozen small allocations in total, none per position; in self-play the allocator takes 0.1%
-of the time. Resident memory without endgame tables is 4 MB plus the hash table; a network with more layers adds about
-2 MB for every search thread, for what it said.
+of the time. Resident memory without endgame tables is 4 MB plus the hash table; champion 5 adds about 14 MB and champion 6
+with its second network about 33 MB.
 
 To measure: `shashki bench`, whose position count changes only if the search does.
+
+The [numbers of the main page](../README.md#the-engine-in-numbers) are from this version, one thread each:
+
+- Positions a second: `shashki bench` to depth 15 without a network, 14 with champion 4, 13 with champion 5 and 12 with
+  champion 6, with a 16 MB hash table, 4 MB for champion 6 on Kaggle. There the median of 30 runs, by the time of the
+  processor and with the start of the program in it. On the laptop the best of 19 runs but one, by the engine's own
+  clock, as other programs were running.
+- Looking ahead, start and memory: champion 6 with its second network and the options above, a 16 MB hash table, no
+  endgame tables. The median of 15 runs for looking ahead, the best of 12 for the start, and the memory after a search
+  of 2 million positions. In a middle game with 16 pieces 20 half-moves took 0.5 s. The search looks at most lines less
+  deeply than that, and at forced ones more.
+- Self-play for the next champion, as `collect/` runs it with champion 5, stores about 2,900 positions a second on the
+  four threads of a Kaggle machine.
+- The website runs the same engine as WebAssembly. In four positions on the laptop an answer took 0.02 to 0.07 s at
+  25,000 positions and 0.2 to 1 s at 500,000, without the way through the internet.
+- The puzzles were composed with the help of this engine, so solving them says how quick it is, not how strong.
 
 ## Play against it
 

@@ -5,16 +5,52 @@ use shashki::eval::endgame::weaker;
 use shashki::params::Params;
 use shashki::{Color, Engine, Info, Limits, Move, Network, Options, Position, Scale, game, score};
 use std::cell::RefCell;
+use std::sync::{Arc, OnceLock};
 
-const NET: &[u8] = include_bytes!("../../../shashki/nets/web-champion.bin");
+/// A network, read when it is first asked for. It stays for the requests that
+/// come after in the same instance, the only thing that does: all else that a
+/// search works with is made anew, so no answer depends on those before it.
+struct Net {
+    bytes: &'static [u8],
+    read: OnceLock<Arc<Network>>,
+}
+
+impl Net {
+    const fn new(bytes: &'static [u8]) -> Net {
+        Net {
+            bytes,
+            read: OnceLock::new(),
+        }
+    }
+
+    fn get(&self) -> Option<Arc<Network>> {
+        if self.read.get().is_none() {
+            let network = Network::from_static(self.bytes).ok()?;
+            let _ = self.read.set(network.into());
+        }
+        self.read.get().cloned()
+    }
+}
+
+static NET: Net = Net::new(include_bytes!("../../../shashki/nets/web-champion.bin"));
 /// For the weaker side of an ending: it says how long the other needs to win.
-const ENDINGS: &[u8] = include_bytes!("../../../shashki/nets/web-endings.bin");
+static ENDINGS: Net = Net::new(include_bytes!("../../../shashki/nets/web-endings.bin"));
+/// Champions 1 to 5.
+static OLDER: [Net; 5] = [
+    Net::new(include_bytes!("../../../shashki/nets/bots/champion1.bin")),
+    Net::new(include_bytes!("../../../shashki/nets/bots/champion2.bin")),
+    Net::new(include_bytes!("../../../shashki/nets/bots/champion3.bin")),
+    Net::new(include_bytes!("../../../shashki/nets/bots/champion4.bin")),
+    Net::new(include_bytes!(
+        "../../../shashki/nets/bots/champion5-plus.bin"
+    )),
+];
 
 /// Somebody to play against. How much a bot may search is written here and
 /// nowhere else, so no request can ask for more.
 struct Bot {
     /// `None` is the hand-written evaluation.
-    net: Option<&'static [u8]>,
+    net: Option<&'static Net>,
     nodes: u64,
     style: Style,
 }
@@ -31,7 +67,7 @@ enum Style {
 }
 
 /// The weakest first, in the order of bots.mjs.
-const BOTS: [Bot; 9] = [
+static BOTS: [Bot; 9] = [
     Bot {
         net: None,
         nodes: 60,
@@ -48,34 +84,32 @@ const BOTS: [Bot; 9] = [
         style: Style::Plain,
     },
     Bot {
-        net: Some(include_bytes!("../../../shashki/nets/bots/champion1.bin")),
+        net: Some(&OLDER[0]),
         nodes: 25_000,
         style: Style::Plain,
     },
     Bot {
-        net: Some(include_bytes!("../../../shashki/nets/bots/champion2.bin")),
+        net: Some(&OLDER[1]),
         nodes: 25_000,
         style: Style::Plain,
     },
     Bot {
-        net: Some(include_bytes!("../../../shashki/nets/bots/champion3.bin")),
+        net: Some(&OLDER[2]),
         nodes: 25_000,
         style: Style::Plain,
     },
     Bot {
-        net: Some(include_bytes!("../../../shashki/nets/bots/champion4.bin")),
+        net: Some(&OLDER[3]),
         nodes: 25_000,
         style: Style::Plain,
     },
     Bot {
-        net: Some(include_bytes!(
-            "../../../shashki/nets/bots/champion5-plus.bin"
-        )),
+        net: Some(&OLDER[4]),
         nodes: 100_000,
         style: Style::Principles,
     },
     Bot {
-        net: Some(NET),
+        net: Some(&NET),
         nodes: 100_000,
         style: Style::Champion6,
     },
@@ -168,7 +202,7 @@ fn replay(request: &str) -> Option<(Vec<Position>, Vec<Move>)> {
 fn search(
     start: Position,
     moves: &[Move],
-    net: Option<&[u8]>,
+    net: Option<&'static Net>,
     style: Style,
     nodes: u64,
 ) -> Option<Info> {
@@ -188,11 +222,11 @@ fn search(
             Color::Black => weaker::<Black>(&p.board),
         };
         if weak {
-            end_network = Some(Network::from_bytes(ENDINGS).ok()?.into());
+            end_network = Some(ENDINGS.get()?);
         }
     }
     let network = match net {
-        Some(bytes) => Some(Network::from_bytes(bytes).ok()?.into()),
+        Some(net) => Some(net.get()?),
         None => None,
     };
     let mut engine = Engine::new(&Options {
@@ -234,7 +268,7 @@ fn solve(request: &str, nodes: u32) -> Option<String> {
     let info = search(
         start,
         &moves,
-        Some(NET),
+        Some(&NET),
         Style::Champion6,
         enough(&p, nodes),
     )?;
