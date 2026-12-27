@@ -69,6 +69,52 @@ jobs:
           cargo run --locked --release --bin pace -- --tables ../../shashki/db --check --threads 4 | tee check.log
           grep -q ': 0 wrong$' check.log
 
+  # The engine on a Mac, and that it finds the same moves there as on Linux. A pull request only has to compile for Macs, as
+  # GitHub does not always have one free. If this one is cancelled without a machine, that is all it means.
+  linux:
+    if: github.repository == 'grok-rs/draughts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      RUSTFLAGS: -C target-cpu=x86-64-v3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - uses: ./.github/actions/networks
+      - run: cargo build --release --locked --manifest-path shashki/Cargo.toml
+      - run: .github/scripts/signature.sh shashki/target/release/shashki shashki/nets | tee moves.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moves
+          path: moves.txt
+          if-no-files-found: error
+          retention-days: 7
+  mac:
+    needs: linux
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      RUSTFLAGS: -C target-cpu=apple-m1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - run: cargo test --manifest-path shashki/Cargo.toml --locked
+      - uses: ./.github/actions/networks
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: moves
+          path: linux
+      # `cargo test` has left the program in target/debug, with checks for overflow.
+      - run: |
+          .github/scripts/signature.sh shashki/target/debug/shashki shashki/nets > moves.txt
+          diff -u linux/moves.txt moves.txt
+
   # Would the proofs notice a wrong engine? 32 bugs are planted one by one, and Verus has to reject each.
   planted-bugs:
     if: github.repository == 'grok-rs/draughts'
