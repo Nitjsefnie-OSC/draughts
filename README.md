@@ -25,11 +25,11 @@
 - **It taught itself.** Over 900 million positions of its own games, no human ones, and six champions, each of which had
   to beat the one before over the board. All six are [public](https://huggingface.co/dromix/shashki).
 - **Its rules are proved, not only tested.** [Verus](proofs) checks the Rust text of the move generator on *every*
-  position, and [Lean 4](proofs) checks that what it proves are the rules. Of 20 bugs planted on purpose, none got through.
+  position, and [Lean 4](proofs) checks that what it proves are the rules. Of 32 bugs planted on purpose, none got through.
 - **It writes down what failed.** 29 experiments, two winners. The
   [research log](https://www.kaggle.com/code/dromix/russian-draughts-self-play-research-log) has every number.
-- **It is fast and small.** 7.3 million positions a second on one thread of a Kaggle processor, exact endgames up to six
-  pieces, no dependencies, and it runs as WebAssembly.
+- **It is fast and small.** 20 half-moves deep in under a second on one thread of a laptop, a program of 1.2 MB, exact
+  endgames up to six pieces, no dependencies, and it runs as WebAssembly. [More numbers](#the-engine-in-numbers).
 - **It composes puzzles** with one proved solution, like the one above: [53 of them](puzzles), with ideas such as the
   Turkish strike.
 
@@ -64,6 +64,33 @@ python3 play/play.py
 ```
 
 Optional, for exact endgames (2.6 GB, takes minutes), in `shashki`: `target/release/shashki tables build --pieces 6 --out db`
+
+## The engine in numbers
+
+Champion 6 as you play it, on one thread of a laptop (Intel Core Ultra 7 155H):
+
+| | |
+|---|---|
+| **Looks ahead**, from the start of a game | 10 half-moves in 0.01 s, 15 in 0.1 s, 20 in 0.9 s |
+| **Is ready** to answer | 9 ms after it is started, both networks loaded |
+| **Needs** | 54 MB of memory, 16 MB of it for the hash table |
+| **Weighs** | 1.2 MB for the program, without debug information, and 4.8 MB for each of its two networks |
+| **Is written in** | 6,600 lines of Rust, without the tests and comments |
+| **Knows the moves** | counts all 110,917,189 ways to play the first 11 half-moves in 0.5 s, with the generator that is proved |
+| **Solves puzzles** | finds the first move of 52 of [our 53](puzzles) in 25,000 positions, the quickest level of the website, and of all 53 in 500,000 |
+
+A larger network judges better and takes longer. What each step costs in positions a second, and what it brought:
+
+| Evaluation | Kaggle, 2.2 GHz | Laptop | Elo |
+|---|---:|---:|---:|
+| Rules written by hand | 7.1 million | 17.5 million | 0 |
+| Champion 4, 256 wide | 4.6 million | 11.8 million | +132 |
+| Champion 5, with 4 small layers | 2.3 million | 7.3 million | +153 |
+| Champion 6, 512 wide with 4 small layers | 1.7 million | 5.0 million | +152 |
+
+Measured in December 2026; the [next section](#how-strong-did-it-get) says how the Elo was. To try it on your own computer,
+in `shashki`: `target/release/shashki bench 12 --network nets/champion.bin` for the speed and `target/release/shashki perft 11`
+for the moves. How it became fast, and how these numbers were taken: [shashki](shashki#measured).
 
 ## How strong did it get?
 
