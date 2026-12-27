@@ -49,6 +49,10 @@ A second pass, measured on an Intel Core Ultra 7 155H in games with a 16 MB tabl
 positions a move, takes about 8% less time per position with a width-256 network and, at 50,000 a move, about 30% less
 with a network with more layers. The same positions are searched.
 
+A third pass, on the same laptop: champion 6 with the options of the website takes about 27% fewer processor cycles for
+the same searches of 60,000 positions, loading included, champion 5 about 13%, and self-play as the data collection runs
+it about 13%. Not measured on other machines yet.
+
 Heap: a search makes a few dozen small allocations in total, none per position; in self-play the allocator takes 0.1%
 of the time. Resident memory without endgame tables is 4 MB plus the hash table; a network with more layers adds about
 2 MB for every search thread, for what it said.
