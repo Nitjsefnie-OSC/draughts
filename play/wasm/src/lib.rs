@@ -179,7 +179,7 @@ fn search(
         // With `pace` a search ends at depth 1 when there is one move. That is
         // enough to play it, but Explore needs its score: a sacrifice that wins
         // would read as a loss.
-        let choice = p.legal_moves().into_iter().count() > 1;
+        let choice = p.legal_moves().len() > 1;
         params.set("pace", choice as i32);
         params.set("soft_pieces", 24);
         // Only the weaker side asks it, so the others need not wait for it.

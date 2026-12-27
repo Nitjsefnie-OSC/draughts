@@ -6,7 +6,7 @@
 //! ```
 //!
 //! The width is a property of the file: any multiple of 64 up to `MAX_WIDTH`.
-//! So is whether there are more layers, see [`super::deep`], that add to the
+//! So is whether there are more layers, see `super::deep`, that add to the
 //! output.
 //!
 //! An input is a (piece kind, square) pair seen by one player: own men, own

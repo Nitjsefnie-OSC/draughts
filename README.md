@@ -12,6 +12,7 @@
 [![Notebooks on Kaggle](https://img.shields.io/badge/Kaggle-3_notebooks-20beff)](#try-it)
 [![Positions collected](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgrok-rs%2Fdraughts%2Fstats%2Fgrowth.json&query=%24.label&label=positions&color=257de0)](https://github.com/grok-rs/draughts/tree/stats)
 [![Rust, no dependencies](https://img.shields.io/badge/Rust-no_dependencies-b7410e)](shashki)
+[![CI](https://img.shields.io/github/actions/workflow/status/grok-rs/draughts/ci.yml?branch=main&label=CI)](https://github.com/grok-rs/draughts/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-lightgrey)](LICENSE)
 
 <img src="assets/combination.gif" alt="White gives away three men, then one man takes five pieces in a single move and locks the last one" width="380">

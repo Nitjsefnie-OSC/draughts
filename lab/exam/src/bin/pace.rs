@@ -1,6 +1,7 @@
 //! Exam for pace: how many moves the engine (no tables) needs to win up to
 //! three pieces against a lone king, next to the shortest win there is.
 //!
+//! ```text
 //!     pace --tables DIR [--material KMM-K,KKM-K,...] [--positions N] [--nodes N]
 //!         [--network PATH|none] [--endgame on|off] [--seed S] [--threads T]
 //!         [--min-moves M]           starts whose shortest win is M moves at least (9)
@@ -11,6 +12,7 @@
 //!     pace --line FEN MOVE ...      the shortest win after every move of a game (the last flag)
 //!     pace --label FILE OUT         for each 16-byte record (White is to move) a signed byte: the plies to the
 //!                                   end, negative if White is the lone king and loses, 0 if not covered or no win
+//! ```
 //!
 //! The endgame tables count plies to the next capture or man move, so they
 //! cannot say how long a win takes. Here the plies to the end of the game are
@@ -529,7 +531,7 @@ fn check(ends: &Ends, tables: &Tables, threads: usize) {
 
 /// See `--label`.
 fn label(ends: &Ends, file: &str, out: &str) {
-    let of = |r: &[u8]| {
+    let of = |r: &[u8; 16]| {
         let word = |i: usize| u32::from_le_bytes(r[i..i + 4].try_into().unwrap());
         let (mut board, mut side) = (Board { white: word(0), black: word(4), kings: word(8) }, Color::White);
         if board.black.count_ones() > 1 || board.black & board.kings == 0 {
@@ -544,7 +546,7 @@ fn label(ends: &Ends, file: &str, out: &str) {
         (if side == Color::White { n } else { -n }) as u8
     };
     let records = std::fs::read(file).expect("records");
-    std::fs::write(out, records.chunks_exact(16).map(of).collect::<Vec<u8>>()).expect("labels");
+    std::fs::write(out, records.as_chunks::<16>().0.iter().map(of).collect::<Vec<u8>>()).expect("labels");
 }
 
 fn main() {
