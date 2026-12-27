@@ -5,7 +5,7 @@ An engine for Russian draughts, written for speed. No dependencies; needs Rust 1
 ```
 cargo build --release
 target/release/shashki                                   # play, with commands like those of UCI
-target/release/shashki tables build --pieces 6 --out db  # exact endgames; 2.6 GB, takes minutes
+target/release/shashki tables build --pieces 6 --out db  # exact endgames; 2.7 GB, takes minutes
 target/release/shashki help
 ```
 
@@ -55,8 +55,8 @@ it about 13%. On Kaggle's processor, in time: champion 6 with these options 22 t
 9 to 12%.
 
 Heap: a search makes a few dozen small allocations in total, none per position; in self-play the allocator takes 0.1%
-of the time. Resident memory without endgame tables is 4 MB plus the hash table; a network with more layers adds about
-2 MB for every search thread, for what it said.
+of the time. Resident memory without endgame tables is 4 MB plus the hash table; champion 5 adds about 14 MB and champion 6
+with its second network about 33 MB.
 
 To measure: `shashki bench`, whose position count changes only if the search does.
 
