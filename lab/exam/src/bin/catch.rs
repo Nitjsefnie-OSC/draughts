@@ -2,8 +2,10 @@
 //! takes, by the tables, offline. Every quiet position is played out: White takes the quickest win the tables know
 //! (they count the 15-move clock), Black the longest defence, until Black has no king left or no move.
 //!
+//! ```text
 //!     catch --tables DIR --men a3,a5,a7 [--threads N]
 //!     catch --tables DIR --line FEN       the tables' line from one position, as moves
+//! ```
 use shashki::egdb::Outcome;
 use shashki::{Board, Color, Position, Tables};
 use std::collections::BTreeMap;

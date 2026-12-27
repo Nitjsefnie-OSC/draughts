@@ -207,7 +207,7 @@ mod tests {
         let (mut wins, mut holds) = (0, 0);
         while wins < 2_000 || holds < 300 {
             let mut b = Board { white: 0, black: 0, kings: 0 };
-            for i in 0..2 + r.below(5) {
+            for i in 0..2 + r.below(tables.max_pieces() - 1) {
                 let at = r.pick(!b.occupied()).unwrap();
                 if i == 0 || i > 1 && r.chance(0.5) { b.white |= 1 << at } else { b.black |= 1 << at }
                 b.kings |= (r.chance(0.15) as u32) << at;

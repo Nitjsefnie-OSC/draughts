@@ -450,11 +450,15 @@ mod tests {
     }
 
     /// Endgame principles change nothing where they do not apply. Trades in the
-    /// last of the games, an ending, lead to a run to the crown.
+    /// last of the games, an ending, lead to a run to the crown. Those in the
+    /// second leave a lone king deep in its searches: what the searches say stays
+    /// the same, but not which boards they evaluate.
     #[test]
     fn endgame_principles_leave_other_positions_alone() {
         let run = |endgame| games(&mut Engine::new(&Options { endgame, hash_kb: 4 << 10, ..Default::default() }).unwrap(), &Limits::nodes(20_000));
-        assert!(run(true)[..8] == run(false)[..8]);
+        let (with, without) = (run(true), run(false));
+        assert!(with[..4] == without[..4]);
+        assert!(with[4..8].iter().zip(&without[4..8]).all(|(a, b)| (a.0, a.1, &a.2) == (b.0, b.1, &b.2)));
     }
 
     /// Three kings catch a lone king within the fifteen-move rule by Petrov's

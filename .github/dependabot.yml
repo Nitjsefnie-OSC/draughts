@@ -1,0 +1,13 @@
+# New versions of the actions in the workflows and in .github/actions, once a week in one pull request, and none younger than a week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    exclude-paths: [".github/workflows/collect.yml"]

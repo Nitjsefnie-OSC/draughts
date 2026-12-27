@@ -229,7 +229,7 @@ def forward(plan, weights, views, k, rounded=False):
             # What goes on is the mean of the sums so far and of what the layer makes of them.
             if i:
                 layer = step(w[f"stack {i}"], Q_WEIGHT).reshape(members, BUCKETS, 2 * size, size)
-                every = torch.einsum("mbu,mkut->mbkt", active, layer).float()
+                every = torch.einsum("mbu,mkut->mbkt", active, layer).float()  # noqa: F821 (made in the turn before)
                 added = every.gather(2, k[None, :, None, None].expand(members, -1, 1, size))[:, :, 0]
                 sums = down((sums + added) / 2, Q_IN)
             at = slice(i * BUCKETS * 2 * size, (i + 1) * BUCKETS * 2 * size)

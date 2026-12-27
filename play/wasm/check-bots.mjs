@@ -13,7 +13,7 @@ function engine(fen, bot) {
   return length ? Buffer.from(wasm.memory.buffer, wasm.output(), length).toString().split('\n') : null;
 }
 const most = [60, 600, 25000, 25000, 25000, 25000, 25000, 100000, 220000];  // the last takes more for a move in doubt
-assert.equal(bots.length, most.length);
+assert.equal(bots.length, most.length, 'A new bot needs its most nodes in the list `most` of check-bots.mjs');
 assert.equal(new Set(bots.map(b => b.id)).size, bots.length);
 for (const {id, name, about} of bots) assert.ok(/^[a-z]+\d?$/.test(id) && name && about.length < 120);
 for (const beyond of [bots.length, -1]) assert.equal(engine('W:Wa1:Bh8', beyond), null);

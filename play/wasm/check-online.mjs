@@ -1,6 +1,7 @@
 // Run after build.py. Tests online play with the memory store, with the Redis store against a stand-in that speaks the
 // REST format of Upstash, and, if there is a redis-server or the docker image redis:7-alpine on this machine, against a real
-// Redis behind the same stand-in. Nothing is downloaded and nothing leaves the machine. Time belongs to the tests.
+// Redis behind the same stand-in; with --redis it is an error if there is none. Nothing is downloaded and nothing leaves
+// the machine. Time belongs to the tests.
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {connect, createServer as listen} from "node:net";
@@ -610,6 +611,7 @@ await suite("the memory store", memoryStore);
 const standIn = await upstash();
 await suite("the Redis store and a stand-in", () => redisStore(standIn.url, KEY), standIn.clear, standIn.all);
 const redis = process.argv.includes("--no-redis") ? null : await realRedis();
+assert.ok(redis || !process.argv.includes("--redis"), "There is no real Redis on this machine");
 if (redis) try {
   const real = await upstash(redis);
   await suite(`the Redis store and a real Redis (${redis.name})`, () => redisStore(real.url, KEY), real.clear, real.all);
