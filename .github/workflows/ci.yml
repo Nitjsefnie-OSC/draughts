@@ -125,7 +125,7 @@ jobs:
           persist-credentials: false
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --component clippy \
-            --target x86_64-pc-windows-msvc --target wasm32-unknown-unknown
+            --target x86_64-pc-windows-msvc --target aarch64-apple-darwin --target wasm32-unknown-unknown
       - name: Clippy and the documentation
         env:
           RUSTFLAGS: -C target-cpu=x86-64-v3
@@ -139,10 +139,10 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
-      - name: It still compiles for Windows
+      - name: It still compiles for Windows and for Macs
         env:
           RUSTFLAGS: -D warnings
-        run: for crate in $CRATES; do cargo check --manifest-path "$crate/Cargo.toml" --locked --all-targets --target x86_64-pc-windows-msvc; done
+        run: for crate in $CRATES; do cargo check --manifest-path "$crate/Cargo.toml" --locked --all-targets --target x86_64-pc-windows-msvc --target aarch64-apple-darwin; done
       - name: Clippy for the website
         run: |
           # The networks are part of the module. Empty files will do here.
@@ -156,7 +156,8 @@ jobs:
     if: needs.changes.outputs.engine == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
-    # The code for vectors is different in every line, and `visited` is the engine as self-play uses it.
+    # The code for vectors is different in every line, and `visited` is the engine as self-play uses it. No Macs here: GitHub
+    # sometimes has none free, and then a merge would wait for hours. They have their turn in weekly.yml.
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +166,7 @@ jobs:
           - {name: AVX2 with visited, runner: ubuntu-24.04, cpu: x86-64-v3, features: visited}
           - {name: no vectors, runner: ubuntu-24.04, cpu: x86-64}
           - {name: ARM, runner: ubuntu-24.04-arm, cpu: generic}
-          - {name: ARM on a Mac, runner: macos-15, cpu: apple-m1}
+          - {name: ARM with dotprod, runner: ubuntu-24.04-arm, cpu: neoverse-n1}  # as every Mac with an M1 or newer has it
     name: engine (${{ matrix.name }})
     env:
       RUSTFLAGS: -C target-cpu=${{ matrix.cpu }}
