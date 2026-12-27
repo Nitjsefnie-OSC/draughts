@@ -33,7 +33,7 @@ nobody knows yet.
 | [**Is it fast?**](#the-engine-in-numbers) | 20 half-moves ahead in 0.9 seconds, on one thread of a laptop, in a program of 1.2 MB without dependencies |
 | [**Does predicting better mean playing better?**](#what-failed) | Not by itself. Eight settings cut the error on unseen positions by 5 to 7%, and **all eight scored below zero** in games |
 | [**What did it have to be taught?**](#what-it-had-to-be-taught) | To catch a lone king with three. Without help it won 8 of 500 hard starts, and **798 of 800** with the method players use |
-| [**Is it the best?**](#open-questions) | Nobody knows. It has never met another engine |
+| [**Is it the best?**](#open-questions) | Nobody knows. It beat two engines of 2007 and 2008 by about 100 Elo, in [matches of a contributor](https://github.com/grok-rs/draughts/issues/23), and has not met the strongest of today |
 
 <details>
 <summary><b>New to Russian draughts? The rules in five lines</b></summary>
@@ -257,7 +257,7 @@ nobody is picked by, mostly against the champion two generations back. They are 
 > [!NOTE]
 > Elo turns points into a distance: 0 is an even match, +8 is 51 points of 100, +152 is 71. Both sides think 20 ms a move and use the
 > same endgame tables, so these numbers say little about endings; "±" is a 95% margin here and everywhere on this page. This is Elo
-> between versions of one program. It says nothing yet about other engines.
+> between versions of one program. What is known about other engines is [below](#open-questions).
 
 ### A lost ending is not over
 
@@ -397,8 +397,10 @@ Nobody has answered these yet. Each is a good way in:
   [designs.py](lab/designs.py).
 - **Games that start where the search was wrong.** [Tsai et al., 2026](https://arxiv.org/abs/2602.20809) report 77
   Elo over AlphaZero on average, in Go, Othello and Hex. It needs a change of [self-play](lab/selfplay).
-- **How strong is it really?** Every Elo here is against other versions of itself. A match against another strong
-  engine for Russian draughts would be the first.
+- **How strong is it really?** Every Elo above is against other versions of itself. The first matches against others were
+  [played by mglaezer](https://github.com/grok-rs/draughts/issues/23), 200 games each: champion 6 won by 94 ± 20 Elo against Kallisto 4
+  and by 111 ± 23 against KestoG 1.4. It used less time than they did, and nobody had endgame tables. But those engines are from 2008
+  and 2007. A match against a strong one of today, such as Edeon, Tornado or Aurora Borealis, would be the next step.
 - **Is a game with a man less always lost?** Champion 4 lost 2,399 of 2,400 such games against itself, but for none of the
   24 possible starts has the [proof search](play/baseline.md) found an answer.
 - **Is Russian draughts a draw?** English draughts [is](https://doi.org/10.1126/science.1144079) (Schaeffer et al., 2007). Flying kings make this one harder.
