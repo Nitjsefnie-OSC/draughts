@@ -13,6 +13,8 @@ the engine is known by its champion and by the commit. "Waiting" is on `main`, b
   `EndStronger` true and `EndTriangle` false; `Champion` sets both.
 - **README:** how a won ending is won faster, an ending solved backwards, and the mathematics of the board, with three new pictures.
 - **Engine:** the same moves in less time, 22 to 25% less for champion 6 as the website uses it, measured on Kaggle (#25).
+- **Explore:** a small number beside each estimate says what the move gives away against the best one. Each move has a row of
+  its own, and *Taller* shows sixteen rows instead of eight (#17).
 
 ## 27 December 2026
 
