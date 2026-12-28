@@ -4,7 +4,7 @@ use crate::board::{Black, Board, Color, Position, White};
 use crate::egdb::Tables;
 use crate::eval::Evaluator;
 use crate::eval::cached::Cached;
-use crate::eval::endgame::{Endgame, Who, gate, weaker};
+use crate::eval::endgame::{Endgame, Who, early, gate, weaker};
 use crate::eval::ends::{Ends, Scale};
 use crate::eval::hce::Handcrafted;
 use crate::eval::nnue::{Network, Nnue};
@@ -98,8 +98,8 @@ pub struct Options {
     /// network. That takes a ply longer than a good network does, and wins where
     /// a poor one lets the lone king go.
     pub end_triangle: bool,
-    /// With `end_network`: it is asked only in searches of the weaker side of an
-    /// ending of at most 6 pieces.
+    /// With `end_network`: it is asked only in searches from 7 to 10
+    /// pieces and in those of the weaker side of an ending.
     pub end_weaker: bool,
     /// With `end_weaker`: the stronger side asks it too, once at most
     /// `end_pieces` pieces are left.
@@ -212,9 +212,9 @@ pub struct Engine {
     /// What decides whether the network for endings is asked: `Options::who`
     /// and `end_pieces`. `None` without such a network.
     ends: Option<(Who, u32)>,
-    /// Whether the last search was one of the weaker side of an ending, and
-    /// whether it asked the network for endings.
-    mode: (bool, bool),
+    /// Whether the last search was one of the weaker side of an ending, whether
+    /// it asked the network for endings, and whether it was `early`.
+    mode: (bool, bool, bool),
 }
 
 impl core::fmt::Debug for Engine {
@@ -258,7 +258,7 @@ impl Engine {
             endgame: options.endgame,
             reached: false,
             ends: options.end_network.as_ref().map(|_| (options.who(), options.end_pieces)),
-            mode: (false, false),
+            mode: (false, false, false),
         })
     }
 
@@ -336,7 +336,7 @@ impl Engine {
             Color::White => (weaker::<White>(board), self.ends.is_some_and(|(who, most)| who.asks::<White>(board, most))),
             Color::Black => (weaker::<Black>(board), self.ends.is_some_and(|(who, most)| who.asks::<Black>(board, most))),
         };
-        let mode = (self.endgame && weak, asked);
+        let mode = (self.endgame && weak, asked, asked && early(board));
         if reached && !self.reached || mode != self.mode {
             self.table.clear();
         }
@@ -700,10 +700,11 @@ mod tests {
         let (stronger, weaker) = ("W:WKa1,Kc1,c3:BKh8,h6", "B:WKa1,Kc1,c3:BKh8,h6");
         assert_eq!(run(&with, &[stronger]), run(&plain, &[stronger]));
         assert_ne!(run(&with, &[weaker]), run(&plain, &[weaker]));
-        // Seven pieces, equal pieces: nobody asks it.
-        for fen in ["B:WKa1,Kc1,c3,e1,g1:BKh8,h6", "W:WKa1,c3:BKh8,h6"] {
-            assert_eq!(run(&with, &[fen]), run(&plain, &[fen]), "{fen}");
-        }
+        // Equal pieces: nobody asks it. Seven pieces: both do.
+        let (equal, early) = ("W:WKa1,c3:BKh8,h6", "W:WKa1,Kc1,c3,e3:BKh8,h6,a7");
+        assert_eq!(run(&with, &[equal]), run(&plain, &[equal]));
+        assert_ne!(run(&with, &[early]), run(&plain, &[early]));
+        assert_eq!(run(&with, &[early, weaker])[1], run(&with, &[weaker])[0]);
         assert_eq!(run(&with, &[stronger, weaker])[1], run(&with, &[weaker])[0]);
         assert_eq!(run(&with, &[weaker, stronger])[1], run(&with, &[stronger])[0]);
     }

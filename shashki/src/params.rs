@@ -81,6 +81,11 @@ params! {
     /// With at most so many pieces on the board the estimate prunes less.
     /// 24 is always.
     soft_pieces: 0, 0..=24, 4;
+    /// There a node is cut off up to this depth, when the estimate exceeds beta
+    /// by a constant and a part for every ply of depth.
+    soft_rfp_depth: 8, 3..=16, 1;
+    soft_rfp_base: 110, 0..=300, 10;
+    soft_rfp_slope: 10, 0..=200, 5;
 }
 
 #[cfg(test)]

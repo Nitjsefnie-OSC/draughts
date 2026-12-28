@@ -4,6 +4,11 @@ What players, and people who use the engine, the networks or the positions, noti
 the engine is known by its champion and by the commit. What is on `main`, but not on the
 [website](https://shashki-champion-4.vercel.app) yet, stands under "Waiting for the website".
 
+## Waiting for the website
+
+- **Engine:** it chooses better moves at the same number of positions. It gives up earlier on lines where one side is far ahead,
+  and asks the network for endings also when a search starts from 7 to 10 pieces.
+
 ## 28 December 2026
 
 - **Kaggle:** the three public notebooks are written anew, with boards that move, charts to point at, and one structure: the answer

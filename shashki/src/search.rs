@@ -568,14 +568,22 @@ impl<'a, E: Evaluator> Searcher<'a, E> {
         let shallow = depth <= SHALLOW;
         let mut estimate = 0;
         let p = &self.memory.params;
-        let (rfp_margin, futility_base, futility_slope, probcut_depth) = if b.piece_count() as i32 <= p.soft_pieces {
-            (80, 150, 120, i32::MAX)
+        let soft = b.piece_count() as i32 <= p.soft_pieces;
+        let (futility_base, futility_slope, probcut_depth) =
+            if soft { (150, 60, i32::MAX) } else { (p.futility_base, p.futility_slope, p.probcut_depth) };
+        // How far above beta the estimate has to be, and down to which depth
+        // that is enough. Measured endings keep to the last plies.
+        let (rfp_depth, rfp_margin) = if !soft {
+            (SHALLOW, p.rfp_margin * depth)
+        } else if self.memory.eval.measured(b) {
+            (SHALLOW, 80 * depth)
         } else {
-            (p.rfp_margin, p.futility_base, p.futility_slope, p.probcut_depth)
+            (p.soft_rfp_depth, p.soft_rfp_base + p.soft_rfp_slope * depth)
         };
+        let reverse = depth <= rfp_depth;
         // The stages of an endgame principle are cliffs to the estimate: no pruning by it.
         let careful = self.stubborn || self.memory.eval.careful::<S>(b);
-        if !careful && !capturing && !PV && (shallow || depth >= probcut_depth) {
+        if !careful && !capturing && !PV && (shallow || reverse || depth >= probcut_depth) {
             estimate = self.evaluate::<S>(b, ply);
             if self.learning {
                 estimate = self.mend::<S>(b, estimate);
@@ -593,11 +601,10 @@ impl<'a, E: Evaluator> Searcher<'a, E> {
             // Without its best move the position is worth less than estimated.
             let prune = excluded == NO_MOVE && !is_decisive(beta);
             let params = &self.memory.params;
-            if shallow {
-                if prune && estimate - rfp_margin * depth >= beta && !has_capture::<S::Opp>(b) {
-                    return estimate;
-                }
-            } else if prune && estimate >= beta {
+            if reverse && prune && estimate - rfp_margin >= beta && !has_capture::<S::Opp>(b) {
+                return estimate;
+            }
+            if !shallow && depth >= probcut_depth && prune && estimate >= beta {
                 // ProbCut: a much shallower search that clears beta by a
                 // margin is trusted.
                 let raised = beta + params.probcut_base + params.probcut_slope * depth;

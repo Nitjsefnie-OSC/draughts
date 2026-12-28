@@ -92,6 +92,15 @@ impl Scale {
     }
 }
 
+/// A sure win on the scale of the first network, for searches that start with
+/// more pieces: 900 to 1146, still the more the shorter it is. One wrong win then
+/// does not outweigh everything else, and no ply costs `HURRY`.
+#[inline(always)]
+pub(crate) fn from_far(score: i32) -> i32 {
+    let size = score.abs();
+    if size > METHOD { score.signum() * (900 + (size - METHOD) / 16) } else { score }
+}
+
 /// See `Scale::read`: 480 at p = 1.
 const DOUBT: i32 = 480;
 

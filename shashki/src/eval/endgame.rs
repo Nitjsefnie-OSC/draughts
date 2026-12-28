@@ -93,7 +93,7 @@
 use crate::bitboard::{Bits, MAIN_ROAD, RANK_OF, square};
 use crate::board::{Black, Board, Side, White};
 use crate::eval::Evaluator;
-use crate::eval::ends::{END, Ends};
+use crate::eval::ends::{END, Ends, from_far};
 use crate::movegen::{captures, has_capture, king_reach, man_quiets, quiets};
 use crate::moves::{Move, MoveList};
 use crate::score::{EVAL_LIMIT, HURRY, METHOD, per_ply};
@@ -187,6 +187,8 @@ pub struct Endgame<E> {
     few: u32,
     /// Which searches ask `ends`.
     who: Who,
+    /// Whether this search starts `early`.
+    early: bool,
     /// Whether this search is about the catch of a lone king.
     chase: bool,
 }
@@ -197,7 +199,8 @@ pub struct Who {
     /// Not that of a side with three kings against a lone king: it plays by the
     /// triangle.
     pub by_triangle: bool,
-    /// Only those of the weaker side of an ending,
+    /// Only those from a root `near` the endings, those of the weaker side of an
+    /// ending,
     pub weaker: bool,
     /// and those of the stronger side, once the root has few enough pieces.
     pub stronger: bool,
@@ -208,14 +211,14 @@ impl Who {
     /// `most` pieces.
     pub fn asks<S: Side>(self, root: &Board, most: u32) -> bool {
         let stronger = || self.stronger && root.piece_count() <= most && weaker::<S::Opp>(root);
-        !(self.by_triangle && triangle::<S>(root)) && (!self.weaker || weaker::<S>(root) || stronger())
+        !(self.by_triangle && triangle::<S>(root)) && (!self.weaker || near(root) || weaker::<S>(root) || stronger())
     }
 }
 
 impl<E> Endgame<E> {
     pub fn new(eval: E, on: bool) -> Endgame<E> {
         let who = Who { by_triangle: false, weaker: false, stronger: false };
-        Endgame { eval, on, ends: None, most: 0, few: 0, who, chase: false }
+        Endgame { eval, on, ends: None, most: 0, few: 0, who, early: false, chase: false }
     }
 
     #[cfg(feature = "visited")]
@@ -237,7 +240,8 @@ impl<E: Evaluator> Evaluator for Endgame<E> {
         if self.measured(b)
             && let Some(ends) = &mut self.ends
         {
-            return ends.evaluate::<S>(b, ply);
+            let score = ends.evaluate::<S>(b, ply);
+            return if self.early { from_far(score) } else { score };
         }
         if !self.on {
             return self.eval.evaluate::<S>(b, ply);
@@ -263,6 +267,7 @@ impl<E: Evaluator> Evaluator for Endgame<E> {
     fn begin<S: Side>(&mut self, root: &Board) {
         let asked = self.who.asks::<S>(root, self.most);
         self.few = if asked { self.most } else { 0 };
+        self.early = early(root);
         self.chase = self.on && (lone::<S>(root) || lone::<S::Opp>(root));
     }
 
@@ -323,6 +328,18 @@ pub fn triangle<S: Side>(b: &Board) -> bool {
 /// Up to so many pieces the weaker side of an ending is `stubborn`: as many as
 /// the tables of the examiner have.
 const FEW: u32 = 6;
+
+/// Whether a search from `root` starts before the endings: it asks the network for
+/// them who wins, on the scale of the first network, not how soon.
+pub fn early(root: &Board) -> bool {
+    root.piece_count() > FEW
+}
+
+/// Whether a search from `root` starts shortly before the endings. From more
+/// pieces the network for them gained nothing.
+pub fn near(root: &Board) -> bool {
+    early(root) && root.piece_count() <= 10
+}
 
 /// Whether `S` is the weaker side of an ending, a king counted as three men.
 pub fn weaker<S: Side>(b: &Board) -> bool {
@@ -1084,6 +1101,10 @@ mod tests {
         // Six pieces: the first network knows more. Equal sides: nobody is to win.
         assert_eq!(asks(champion, "W:WKa1,Kc1,c3,e3:BKh8,h6"), (false, true));
         assert_eq!(asks(champion, "W:WKa1,c3:BKh8,h6"), (false, false));
+        // Seven pieces: both sides ask who wins.
+        assert_eq!(asks(champion, "W:WKa1,Kc1,c3,e3:BKh8,h6,a7"), (true, true));
+        // Eleven pieces: too far from the endings.
+        assert_eq!(asks(champion, "W:WKa1,Kc1,c3,e3,g3,b2:BKh8,h6,a7,c7,e7"), (false, false));
         assert_eq!(asks(Who { stronger: false, ..champion }, "W:WKa1,Kc1,c3:BKh8,h6"), (false, true));
         assert_eq!(asks(Who { by_triangle: true, ..champion }, "W:WKa1,Kc1,Ke1:BKh8"), (false, true));
     }

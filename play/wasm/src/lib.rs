@@ -1,7 +1,7 @@
 //! Stateless single-threaded WebAssembly entry point for a private Node function.
 //! Requests contain a FEN and zero or more legal moves, separated by newlines.
 use shashki::board::{Black, White};
-use shashki::eval::endgame::weaker;
+use shashki::eval::endgame::{near, weaker};
 use shashki::params::Params;
 use shashki::{Engine, Info, Limits, Move, Network, Options, Position, Scale, game, score};
 use std::cell::RefCell;
@@ -164,9 +164,9 @@ fn search(start: Position, moves: &[Move], net: Option<&'static Net>, style: Sty
         let choice = p.legal_moves().len() > 1;
         params.set("pace", choice as i32);
         params.set("soft_pieces", 24);
-        // Only an ending with a weaker side asks it, so the others need not wait
-        // for it.
-        if weaker::<White>(&p.board) || weaker::<Black>(&p.board) {
+        // Only an ending with a weaker side asks it, and a search from 7 to 10
+        // pieces, so the others need not wait for it.
+        if near(&p.board) || weaker::<White>(&p.board) || weaker::<Black>(&p.board) {
             end_network = Some(ENDINGS.get()?);
         }
     }
