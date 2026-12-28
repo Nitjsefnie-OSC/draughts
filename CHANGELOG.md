@@ -16,6 +16,11 @@ the engine is known by its champion and by the commit. "Waiting" is on `main`, b
 - **Explore:** a small number beside each estimate says what the move gives away against the best one. Each move has a row of
   its own, and *Taller* shows sixteen rows instead of eight, or of seven on a touch screen (#17).
 
+## 28 December 2026
+
+- **Endgame tables:** `shashki tables pack` makes a table file less than a third of its size, and the engine reads it as it is:
+  six pieces in 0.75 GB instead of 2.6. Tables of seven pieces can be built too, with 38 GB of memory (#22).
+
 ## 27 December 2026
 
 - **Engine:** one option loads champion 6 with both networks and its settings: `setoption name Champion value nets/champion.bin`.
