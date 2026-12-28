@@ -98,15 +98,14 @@ def ladder(theme):
 
 
 def endings(theme):
-    c = Chart(theme, "Endings against a perfect opponent", "Half-moves lost a game against perfect play, 120 games each, with 95% margins. Lower is better",
-              "Half-moves lost in endings: champion 6 against the engine before it")
-    c.scale(276, 84, range(0, 13, 3))
-    for i, (name, results) in enumerate(ENDINGS.items()):
-        middle = 60 + 736 * (i + 0.5) / 2
-        for side, color, (value, margin), says in ((-70, "old", results[0], "Before"), (70, "bar", results[1], "Champion 6")):
-            c.bar(middle + side, value, margin, f"{value:.1f}", color)
-            c.text(middle + side, 298, says, size=13, anchor="middle")
-        c.text(middle, 318, name, "soft", 12, "middle")
+    c = Chart(theme, "Lost endings: how much earlier than the longest defence", "Half-moves on average, against a perfect opponent, with 95% margins. Lower is better, 0 is perfect",
+              "Half-moves given away in lost endings: 6.2 before, 1.1 with champion 6")
+    c.scale(276, 84, range(0, 9, 2))
+    lost = ENDINGS["Lost endings: given up too early"]  # the won ones are of 24 December, see WINS for later
+    for side, color, name, (value, margin) in zip((-70, 70), ("old", "bar"), ("Before", "Champion 6"), lost):
+        c.bar(428 + side, value, margin, f"{value:.1f}", color)
+        c.text(428 + side, 298, name, size=13, anchor="middle")
+    c.text(428, 318, "100,000 positions a move, 120 endings", "soft", 12, "middle")
     c.save(ASSETS / f"endings-{theme}.svg")
 
 
