@@ -17,6 +17,11 @@ the engine is known by its champion and by the commit. What is on `main`, but no
 - **Engine:** the text of a capture by a king always names its landing squares in an order that the rules allow. In rare
   positions with many kings the last two jumps came in the wrong order; the moves themselves were right. Now it is proved.
 
+## 29 December 2026
+
+- **Prove:** more positions are proved, and sooner: with tables of six pieces 368 of 399 positions from games within ten seconds,
+  321 before. The two proofs of a draw run side by side (#33, #77).
+
 ## 28 December 2026
 
 - **Kaggle:** the three public notebooks are written anew, with boards that move, charts to point at, and one structure: the answer

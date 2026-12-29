@@ -27,7 +27,7 @@ pub struct Attempt {
     nodes: u64,
     /// What a new board in the set costs Black, in hundredths of a man. It keeps Black from wandering about.
     tightness: i32,
-    /// Whether the engine uses the network.
+    /// Whether the engine uses the network, if there is one.
     network: bool,
 }
 
@@ -36,20 +36,25 @@ pub const fn attempt(cap: usize, nodes: u64, tightness: i32, network: bool) -> A
 }
 
 /// The quick ones first. Each finds proofs that others do not.
+/// All with the network: the same twelve prove more with it, and sooner, than with three of them (#33).
 pub const ATTEMPTS: [Attempt; 12] = [
-    attempt(1_000, 3_000, 10, false),
-    attempt(2_000, 10_000, 3, false),
-    attempt(1_500, 3_000, 30, false),
-    attempt(1_500, 1_000, 100, false),
-    attempt(4_000, 10_000, 10, false),
+    attempt(1_000, 3_000, 10, true),
+    attempt(2_000, 10_000, 3, true),
+    attempt(1_500, 3_000, 30, true),
+    attempt(1_500, 1_000, 100, true),
+    attempt(4_000, 10_000, 10, true),
     attempt(2_000, 3_000, 10, true),
-    attempt(6_000, 3_000, 3, false),
+    attempt(6_000, 3_000, 3, true),
     attempt(2_500, 10_000, 100, true),
-    attempt(8_000, 10_000, 3, false),
+    attempt(8_000, 10_000, 3, true),
     attempt(8_000, 10_000, 30, true),
-    attempt(8_000, 30_000, 10, false),
-    attempt(20_000, 10_000, 10, false),
+    attempt(8_000, 30_000, 10, true),
+    attempt(20_000, 10_000, 10, true),
 ];
+
+/// How many replies of Black ahead `closing` looks, and how many boards at most.
+const NEAR: u32 = 3;
+const LOOKS: u32 = 20_000;
 
 /// For a program that has many other puzzles to try: about as many proofs in a ninth of the time.
 pub const SHORT: [Attempt; 4] =
@@ -77,13 +82,16 @@ pub struct Judge {
     /// It also keeps the boards with Black to move on which White is proved not to win, and knows when to give up.
     pub prover: Prover,
     engine: Engine,
-    /// The same with a network, if there is one. Each finds proofs that the other does not.
+    /// The same with a network, if there is one, for the attempts that use it.
     second: Option<Engine>,
     /// Engines that try to solve the puzzles: with the hand-written evaluation, and with a network if there is one.
     solvers: Vec<Engine>,
     tables: Option<Arc<Tables>>,
     /// Boards for which there was no proof within so many attempts.
     failed: ByBoard<usize>,
+    /// Boards with Black to move that can be in no proof: the tables say that White wins, or after every reply White
+    /// has a move to such a board. That depends on nothing but the tables, so it stays true in the next attempt.
+    lost: Boards,
 }
 
 impl Judge {
@@ -98,6 +106,7 @@ impl Judge {
             solvers: Vec::new(),
             tables,
             failed: ByBoard::default(),
+            lost: Boards::default(),
         }
     }
 
@@ -172,10 +181,10 @@ impl Judge {
     }
 
     /// Proves that White does not win. Returns how many boards it took, or `None` if it did not succeed. What is proved
-    /// once is remembered.
+    /// once is remembered, also by an attempt that failed, and counts no more: the next proof may end there.
     ///
-    /// A proof is either short or never ends, so many short attempts in different styles do better than a long one.
-    /// `attempts` is how many of them.
+    /// Many short attempts in different styles do better than a long one, so the long ones come last. `attempts` is how
+    /// many of them there are, in each round if there is a deadline.
     pub fn holds(&mut self, p: &Position, attempts: usize) -> Option<usize> {
         let b = &p.board;
         if p.side == Color::White {
@@ -187,22 +196,35 @@ impl Judge {
         if self.failed.get(b).is_some_and(|&n| n >= attempts) {
             return None;
         }
-        if self.prover.safe.len() > 4 << 20 || self.failed.len() > 1 << 20 {
+        // Not with a deadline: the proofs before it are one with this. The caller forgets when they are done.
+        let full = self.prover.safe.len() > 4 << 20 || self.failed.len() > 1 << 20 || self.lost.len() > 4 << 20;
+        if full && self.prover.deadline.is_none() {
             self.forget();
         }
         if let Some(boards) = self.prover.prove(p, self.first) {
             return Some(boards);
         }
-        for &how in self.ways.iter().take(attempts) {
+        // With a deadline the attempts are repeated, with twice as many decisions each time, until it comes.
+        let rounds = if self.prover.deadline.is_some() { 16 } else { 1 };
+        let ways = self.ways.iter().take(attempts);
+        for how in (0..rounds).flat_map(|n| ways.clone().map(move |how| Attempt { cap: how.cap << n, ..*how })) {
             if self.prover.late() {
                 return None;
             }
-            if how.network {
-                let Some(second) = &mut self.second else { continue };
+            if self.lost.contains(b) {
+                break;
+            }
+            if how.network
+                && let Some(second) = &mut self.second
+            {
                 std::mem::swap(&mut self.engine, second);
             }
             self.engine.new_game();
-            let proof = self.closed_set(b, how);
+            let mut choice = ByBoard::default();
+            let proof = self.closed_set(b, how, &mut choice);
+            if proof.is_none() {
+                self.keep(&choice);
+            }
             if how.network
                 && let Some(second) = &mut self.second
             {
@@ -234,40 +256,49 @@ impl Judge {
     /// Forgets all proofs, and also what could not be proved.
     pub fn forget(&mut self) {
         self.failed.clear();
+        self.lost.clear();
         self.prover.forget();
     }
 
-    fn closed_set(&mut self, b: &Board, how: Attempt) -> Option<Boards> {
-        // The reply that Black plays on each board, as the board after it.
-        let mut choice: ByBoard<Board> = ByBoard::default();
-        // Boards with Black to move on which White wins.
-        let mut lost = Boards::default();
+    /// `choice` gets the reply that Black plays on each board, as the board after it.
+    fn closed_set(&mut self, b: &Board, how: Attempt, choice: &mut ByBoard<Board>) -> Option<Boards> {
         let mut decisions = 0;
-        // Each time a board turns out to be lost, the set is built again with other replies.
+        if self.table_win(b, Color::Black) == Some(true) {
+            return None;
+        }
+        // Each time boards turn out to be lost, the set is built again with other replies.
         for _ in 0..500 {
             let mut inside = Boards::from_iter([*b]);
             let mut open = vec![*b];
-            let failed = loop {
-                let Some(at) = open.pop() else { return Some(inside) };
-                if self.prover.safe.contains(&at) {
+            // To build a large set costs as much as some decisions, so after a failure it goes on until that many.
+            let mut until = None;
+            while let Some(at) = open.pop() {
+                if until.is_some_and(|n| decisions >= n) {
+                    break;
+                }
+                if self.prover.safe.contains(&at) || self.table_win(&at, Color::Black) == Some(false) {
                     continue;
                 }
-                match self.table_win(&at, Color::Black) {
-                    Some(true) => break at,
-                    Some(false) => continue,
-                    None => (),
-                }
-                let mut next = choice.get(&at).copied();
-                if next.is_none_or(|n| self.is_bad(&n, &lost)) {
+                let known = choice.get(&at).copied().filter(|next| !self.is_bad(next));
+                let found = known.or_else(|| {
+                    let mut left = LOOKS;
+                    (1..=NEAR).find_map(|depth| self.closing(&at, depth, &inside, &mut left))
+                });
+                if known.is_none() {
                     decisions += 1;
                     if decisions > how.cap || self.prover.late() {
                         return None;
                     }
-                    next = self.reply(&at, &inside, &lost, how);
-                    let Some(next) = next else { break at };
-                    choice.insert(at, next);
                 }
-                let next = next.unwrap();
+                let Some(next) = found.or_else(|| self.reply(&at, &inside, how)) else {
+                    self.lost.insert(at);
+                    if at == *b {
+                        return None;
+                    }
+                    until.get_or_insert(decisions + inside.len() / 512);
+                    continue;
+                };
+                choice.insert(at, next);
                 if self.table_win(&next, Color::White).is_none() {
                     for &w in moves_of_white(&next).iter() {
                         let follow = next.make::<White>(w);
@@ -276,37 +307,87 @@ impl Judge {
                         }
                     }
                 }
-            };
-            if failed == *b {
-                return None;
             }
-            lost.insert(failed);
+            if until.is_none() {
+                return Some(inside);
+            }
         }
         None
     }
 
-    /// Whether White, to move, is known to win.
-    fn is_bad(&self, next: &Board, lost: &Boards) -> bool {
-        match self.table_win(next, Color::White) {
-            Some(win) => win,
-            None => moves_of_white(next).iter().any(|&w| lost.contains(&next.make::<White>(w))),
+    /// Adds to `safe` what a failed attempt has proved all the same: the largest set of boards that its choices close.
+    fn keep(&mut self, choice: &ByBoard<Board>) {
+        let mut needed_by: ByBoard<Vec<Board>> = ByBoard::default();
+        // Boards that need one without a choice, and then those that need these.
+        let mut open: Vec<Board> = Vec::new();
+        #[expect(clippy::iter_over_hash_type, reason = "the largest set is the same in any order")]
+        for (at, next) in choice {
+            if self.is_bad(next) {
+                open.push(*at);
+            } else if self.table_win(next, Color::White).is_none() {
+                for &w in moves_of_white(next).iter() {
+                    let follow = next.make::<White>(w);
+                    if self.prover.safe.contains(&follow) || self.table_win(&follow, Color::Black).is_some() {
+                        continue;
+                    }
+                    if !choice.contains_key(&follow) {
+                        open.push(*at);
+                        break;
+                    }
+                    needed_by.entry(follow).or_default().push(*at);
+                }
+            }
         }
+        let mut out: Boards = open.iter().copied().collect();
+        while let Some(at) = open.pop() {
+            for by in needed_by.remove(&at).into_iter().flatten() {
+                if out.insert(by) {
+                    open.push(by);
+                }
+            }
+        }
+        self.prover.safe.extend(choice.keys().filter(|at| !out.contains(at)));
     }
 
-    /// The board after a reply by Black that is not known to lose: one that settles it at once, or the engine's.
-    fn reply(&mut self, at: &Board, inside: &Boards, lost: &Boards, how: Attempt) -> Option<Board> {
+    /// Whether White, to move, is known to win.
+    fn is_bad(&self, next: &Board) -> bool {
+        self.table_win(next, Color::White).unwrap_or_else(|| {
+            moves_of_white(next).iter().any(|&w| {
+                let follow = next.make::<White>(w);
+                self.lost.contains(&follow) || self.table_win(&follow, Color::Black) == Some(true)
+            })
+        })
+    }
+
+    /// The board after a reply by Black with which every line of up to `depth` replies ends on a board that is in the
+    /// set, is proved, or is no win of White in the tables. At most `left` boards are looked at.
+    fn closing(&self, at: &Board, depth: u32, inside: &Boards, left: &mut u32) -> Option<Board> {
+        moves_of_black(at).iter().map(|&m| at.make::<Black>(m)).find(|next| {
+            if let Some(win) = self.table_win(next, Color::White) {
+                return !win;
+            }
+            moves_of_white(next).iter().map(|&w| next.make::<White>(w)).all(|follow| {
+                *left = left.saturating_sub(1);
+                if let Some(win) = self.table_win(&follow, Color::Black) {
+                    return !win;
+                }
+                inside.contains(&follow)
+                    || self.prover.safe.contains(&follow)
+                    || depth > 1
+                        && *left > 0
+                        && !self.lost.contains(&follow)
+                        && self.closing(&follow, depth - 1, inside, left).is_some()
+            })
+        })
+    }
+
+    /// The board after the reply by Black that the engine likes, of those that are not known to lose.
+    fn reply(&mut self, at: &Board, inside: &Boards, how: Attempt) -> Option<Board> {
         let replies = moves_of_black(at);
-        let all: Vec<Board> = replies.iter().map(|&m| at.make::<Black>(m)).collect();
-        let left: Vec<Board> = all.iter().copied().filter(|n| !self.is_bad(n, lost)).collect();
-        let settled = left.iter().find(|next| {
-            self.table_win(next, Color::White).is_some()
-                || moves_of_white(next).iter().all(|&w| {
-                    let follow = next.make::<White>(w);
-                    inside.contains(&follow) || self.prover.safe.contains(&follow)
-                })
-        });
-        if settled.is_some() || left.len() < 2 {
-            return settled.or(left.first()).copied();
+        let all = replies.iter().map(|&m| at.make::<Black>(m));
+        let left: Vec<Board> = all.filter(|n| !self.is_bad(n)).collect();
+        if left.len() < 2 {
+            return left.first().copied();
         }
         // Good for Black, but also leaving White few moves to boards that are not in the set yet.
         let each = how.nodes / left.len() as u64 + 100;
@@ -320,5 +401,52 @@ impl Judge {
                 .count();
             score + how.tightness * new as i32
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::proof::tests::tables;
+    use crate::random::Random;
+    use std::time::{Duration, Instant};
+
+    /// Attempts this short often fail with tables of three pieces. What they keep for the next ones is true all the same, as
+    /// the tables of four pieces know. With a deadline they are made again with higher caps, and then they succeed.
+    #[test]
+    fn what_a_failed_attempt_leaves_is_true() {
+        static SHORTEST: [Attempt; 2] = [attempt(10, 300, 10, false), attempt(40, 600, 30, false)];
+        let Some(full) = tables(4) else { return };
+        let mut judge = Judge::new(Some(Arc::new(Tables::open_to("../shashki/db", 3).unwrap())));
+        (judge.first, judge.ways) = (0, &SHORTEST);
+        let white_wins = |b: &Board| b.black == 0 || table_win(Some(&full), &position(b, Color::Black)).unwrap();
+        let (mut r, mut boards, mut kept, mut open) = (Random(5), 0, 0, Vec::new());
+        while boards < 300 {
+            let mut b = Board { white: 0, black: 0, kings: 0 };
+            for i in 0..4 {
+                let s = r.pick(!b.occupied()).unwrap();
+                *(if i < 2 { &mut b.white } else { &mut b.black }) |= 1 << s;
+                b.kings |= (r.chance(0.2) as u32) << s;
+            }
+            if b.is_valid() {
+                let before = judge.proved().len();
+                let is_proved = judge.holds(&position(&b, Color::Black), SHORTEST.len()).is_some();
+                assert!(!is_proved || !white_wins(&b), "{b:?}");
+                if !is_proved {
+                    kept += judge.proved().len() - before;
+                    open.extend((!white_wins(&b)).then_some(b));
+                }
+                boards += 1;
+            }
+        }
+        println!("{} of {boards} are open; {kept} kept, {} lost", open.len(), judge.lost.len());
+        assert!(kept > 0 && !judge.proved().iter().any(white_wins));
+        assert!(!judge.lost.is_empty() && judge.lost.iter().all(white_wins));
+        assert!(open.len() < boards / 6);
+        for b in &open[..3] {
+            judge.forget();
+            judge.prover.deadline = Some(Instant::now() + Duration::from_secs(60));
+            assert!(judge.holds(&position(b, Color::Black), SHORTEST.len()).is_some(), "{b:?}");
+        }
     }
 }
