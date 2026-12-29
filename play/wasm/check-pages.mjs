@@ -98,8 +98,10 @@ try {
   console.log(`Passed ${shown.size} pages in three languages.`);
 
   await page("/", async ({press, choose, move, text, until}) => {
-    await text("#status", "Standard starting position"); await choose("#ms", "25000"); await press("#start"); await text("#status", "Your move");
-    await move("c3-b4"); await until("the answer of the computer", 'document.querySelectorAll("#list .mv").length > 1'); await text("#status", "Your move"); await text("#score", "Opening book|Depth");
+    await text("#status", "Standard starting position"); await choose("#ms", "25000");
+    await press("#vary");  // without the opening book, which would answer in place of the engine
+    await press("#start"); await text("#status", "Your move");
+    await move("c3-b4"); await until("the answer of the computer", 'document.querySelectorAll("#list .mv").length > 1'); await text("#status", "Your move"); await text("#score", "Depth");
     await press("#film summary"); await press("#shoot"); await until("a GIF", 'document.querySelector("#gif").naturalWidth > 0');
   });
   const puzzles = JSON.parse(readFileSync("public/puzzles.json", "utf8"));

@@ -23,9 +23,10 @@ REFUSED = {'buildCommand': 'echo "This build has stand-ins and is only for tests
 
 def linked(page):
     """The page with ways to online play and to the count of positions, which only the website has."""
-    puzzles = '<a href="/puzzles"'
-    assert page.count(puzzles) == 1
-    return page.replace(puzzles, '<a href="/online">Online</a>' + puzzles).replace('</nav>', '<a href="/growth">Growth</a></nav>')
+    for a, b in [('<a href="/puzzles"', '<a href="/online">Online</a><a href="/puzzles"'), ('</nav>', '<a href="/growth">Growth</a></nav>')]:
+        assert page.count(a) == 1, a
+        page = page.replace(a, b)
+    return page
 
 
 def build(stand_ins=False):
@@ -69,15 +70,15 @@ def build(stand_ins=False):
     (OUT/'public/puzzles.html').write_text(linked(page))
     for asset in ('style.css','i18n.js','words.js','board.js','rvb.js','gif.js','composer.js','online.html','online.js','online.css','online.png','growth.html','growth.js'):
         shutil.copyfile(PLAY/asset,OUT/'public'/asset)
-    page = (PLAY/'index.html').read_text().replace('{{OPPONENT}}',release['name'] + (' (stand-ins)' if stand_ins else '') + '</span> · <span>Endgames by principle, no tables')
-    page = page.replace('id="prove"', 'id="prove" hidden')
+    page = (PLAY/'index.html').read_text()
     # The website has no prover: play.py starts it as a program beside the engine.
-    assert page.count('id="proving"') == 1
-    page = page.replace('id="proving"', 'id="proving" hidden')
+    for a, b in [('{{OPPONENT}}', release['name'] + (' (stand-ins)' if stand_ins else '') + '</span> · <span>Endgames by principle, no tables'),
+                 ('id="prove"', 'id="prove" hidden'), ('id="proving"', 'id="proving" hidden'), ('ms:+$("ms").value', 'nodes:+$("ms").value')]:
+        assert page.count(a) == 1, a
+        page = page.replace(a, b)
     a, b = page.index('<label>Engine thinks'), page.index('</select></label>',page.index('<label>Engine thinks'))
     page = page[:a]+'''<label>Search nodes<select id="ms"><option value="25000">25,000</option>
       <option value="100000">100,000</option><option value="500000" selected>500,000</option>'''+page[b:]
-    page = page.replace('ms:+$("ms").value', 'nodes:+$("ms").value')
     (OUT/'public/index.html').write_text(linked(page))
     for asset in ('gif.mjs','online.mjs'):
         shutil.copyfile(HERE/asset, OUT/'api'/asset)
