@@ -102,11 +102,17 @@ try {
   });
   console.log(`Passed ${shown.size} views in three languages.`);
 
+  // Whoever changes nothing gets the first answer from the opening book. The computer begins here, so no capture can follow at once.
+  await page("/", async ({press, choose, text}) => {
+    await text("#status", "Standard starting position"); await choose("#side", "B"); await press("#start"); await text("#status", "Your move"); await text("#score", "Opening book");
+  });
   // Two captures end on a5: the page says that it needs the way, and takes the one that is shown.
   const ways = ["b6:d8:h4:e1:a5", "b6:d8:g5:d2:a5"], twoWays = 'board.show({fen: "W:WKb6:Bc7,e7,f4,g3,b4", legal: ' + JSON.stringify(ways) + "})";
   await page("/", async ({press, choose, move, text, until, run}) => {
-    await text("#status", "Standard starting position"); await choose("#ms", "25000"); await press("#start"); await text("#status", "Your move");
-    await move("c3-b4"); await until("the answer of the computer", 'document.querySelectorAll("#list .mv").length > 1'); await text("#status", "Your move"); await text("#score", "Opening book|Depth");
+    await text("#status", "Standard starting position"); await choose("#ms", "25000");
+    await press("#vary");  // without the opening book, which would answer in place of the engine
+    await press("#start"); await text("#status", "Your move");
+    await move("c3-b4"); await until("the answer of the computer", 'document.querySelectorAll("#list .mv").length > 1'); await text("#status", "Your move"); await text("#score", "Depth");
     await press("#film summary"); await press("#shoot"); await until("a GIF", 'document.querySelector("#gif").naturalWidth > 0');
     await run(twoWays); await move("b6:a5"); await text("#status", "Several captures end on a5");
   });
