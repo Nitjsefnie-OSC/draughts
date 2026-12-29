@@ -230,7 +230,7 @@ async function show(n){
   }
 }
 async function think(){
-  const about={fen:root,moves:path(node),ms:+$("ms").value,vary:$("vary").checked};
+  const about={fen:root,moves:path(node),ms:Number($("ms").value),vary:$("vary").checked};
   if(checked===side()){
     try{return await ask("/go",{...about,verified:true});}
     catch{checked=null;write($("proof"),()=>T("The game has left the checked strategy."));}
