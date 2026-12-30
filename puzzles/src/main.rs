@@ -21,6 +21,7 @@ use puzzles::fill::Plan;
 use puzzles::offer::{LINE, Offer};
 use puzzles::rating::Rater;
 use puzzles::refute::{ATTEMPTS, Judge};
+use puzzles::roots::Roots;
 use puzzles::solve::{Solver, Step, replay};
 use puzzles::types::{ALL, Types};
 use puzzles::{position, quiet, texts};
@@ -148,8 +149,9 @@ fn fill(a: &Arguments) {
     // Only now, because it makes the file.
     let out = a.text("out", "new.jsonl");
     let collection = Collection::open(&out).unwrap_or_else(|e| fail(&e));
+    let roots = Roots::beside(&out).unwrap_or_else(|e| fail(&format!("{out}.roots: {e}")));
     let before = collection.puzzles;
-    let shelf = puzzles::fill::fill(collection, &plan);
+    let shelf = puzzles::fill::fill(collection, roots, &plan);
     for (goal, lives) in plan.goals.iter().zip(&shelf.lives) {
         println!("{:>5}  {} ({lives})", shelf.collection.with(*goal), goal.names().collect::<Vec<_>>().join(" + "));
     }
