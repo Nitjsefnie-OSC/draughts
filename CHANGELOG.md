@@ -71,6 +71,7 @@ Nothing at the moment.
   without them. `rate` no longer makes an empty file when there is none, and `join` says when it begins a new collection (#106).
 - **Puzzles:** `puzzles check` judges puzzles from anybody: one solution, no spare piece, hard, new, or why not (#141). A rating counts the solution up to
   the first zugzwang only. `join` works out all ratings itself and needs `--network`.
+- **Explore:** with `play.py`, the estimates and the Puzzles page no longer wait until the computer has thought about its move.
 
 ## 29 December 2026
 
