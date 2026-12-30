@@ -558,3 +558,10 @@ Kaggle), new seed against old seed:
   tell which network plays better.
 - These networks never saw fewer than seven pieces. Without tables they need the lessons on endings first (#46).
 - Not done: positions scored again with 20,000 nodes (`rescore.py`).
+
+## The lessons on endings of champion 6 as programs (30 December 2026)
+
+Issue 46. `lessons.py` repeats them. For champion 6 the labels took 16 minutes on 4 processors, the first network 1.7 hours of a T4 (23,600 and 14,000
+steps) and the second 49 minutes (14,400 steps, best state at 80%). For the second, the plies that a move wastes were tried as an extra loss and
+not used. In miniature the programs agree with those of champion 6, but for the five-move rule: a capture begins it anew now, and 415 of 4,059,502
+boards have another label. No network has been taught with them yet.
