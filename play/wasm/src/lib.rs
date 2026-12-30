@@ -190,7 +190,7 @@ fn search(start: Position, moves: &[Move], net: Option<&'static Net>, style: Sty
     })
     .ok()?;
     engine.set_position(start, moves);
-    Some(engine.go(&Limits::nodes(nodes), |_| {}))
+    Some(engine.go(&Limits { until_won: true, ..Limits::nodes(nodes) }, |_| {}))
 }
 
 fn solve(request: &str, nodes: u32) -> Option<String> {
@@ -253,7 +253,7 @@ mod tests {
     fn found(options: &Options, fen: &str, nodes: u64) -> String {
         let (p, mut engine) = (fen.parse::<Position>().unwrap(), Engine::new(options).unwrap());
         engine.set_position(p, &[]);
-        let info = engine.go(&Limits::nodes(nodes), |_| {});
+        let info = engine.go(&Limits { until_won: true, ..Limits::nodes(nodes) }, |_| {});
         format!("{}\n{}\n{}", p.move_text(info.best().unwrap()), info.depth, info.nodes)
     }
 
