@@ -33,6 +33,9 @@ the engine is known by its champion and by the commit. What is on `main`, but no
   this takes 10 to 20% more time, and for a few positions several times as much as before.
 - **Engine:** the option `analysis` (0 or 1) switches that search on. It is for looking at positions and not for games, where
   it plays worse, so it is off unless it is asked for.
+- **Explore:** with `play.py`, every estimate is a search up to 14 half-moves deep, so the same position gets the same numbers each
+  time. Where that takes more than a million positions, as with several kings, or more than 1.5 s, it stops earlier. Before, it was
+  what 150 ms found.
 
 ## 30 December 2026
 
