@@ -137,6 +137,9 @@ pub fn write(values: &[u8], pieces: usize, path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::build::run;
+    use super::super::index::Balance;
+    use super::super::{file_name, packed_name};
     use super::*;
 
     #[test]
@@ -162,5 +165,33 @@ mod tests {
         std::fs::write(&path, &bytes[..HEADER]).unwrap();
         assert!(Packed::open(&path, 4, values.len()).is_err());
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn verify_names_the_file_and_the_block_where_the_index_is_damaged() {
+        let dir = std::env::temp_dir().join(format!("shashki-damaged-tables-{}", std::process::id()));
+        let tables = |words: &str| {
+            let words = words.split(' ').chain(["--tables", dir.to_str().unwrap()]);
+            run(&words.map(String::from).collect::<Vec<_>>())
+        };
+        tables("build --pieces 4").unwrap();
+        tables("pack --pieces 4").unwrap();
+        std::fs::remove_file(file_name(&dir, 4)).unwrap();
+        tables("verify --samples 1000").unwrap();
+
+        let path = packed_name(&dir, 4);
+        let mut bytes = std::fs::read(&path).unwrap();
+        let count = Balance::all(4).iter().map(Balance::size).sum::<usize>().div_ceil(BLOCK);
+        let offsets = HEADER + 8 * count.div_ceil(GROUP);
+        let blocks = offsets + 4 * count;
+        // Both ends of a group start and of an offset, and the length of the first block.
+        for (at, block) in [(HEADER + 8, GROUP), (HEADER + 15, GROUP), (offsets + 28, 7), (offsets + 31, 7), (blocks, 1)] {
+            bytes[at] ^= 1;
+            std::fs::write(&path, &bytes).unwrap();
+            let said = tables("verify --samples 0").map_or_else(|e| e.to_string(), |()| "no damage".into());
+            assert!(said.contains("4.pak: damaged: ") && said.contains(&format!(" block {block} ")), "byte {at}: {said}");
+            bytes[at] ^= 1;
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
