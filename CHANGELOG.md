@@ -15,6 +15,8 @@ the engine is known by its champion and by the commit. What is on `main`, but no
   champion 6.1 without it.
 - **Board:** with `play.py`, a thought that is given up, by *New game*, *Pause*, going back or in any other way, is stopped. Before, the
   computer's next move waited for its end: a move of 1 s took 6.5 s when a thought of 6 s had been given up after half a second (#163).
+- **Endgame tables:** `shashki tables verify` also checks the index of a packed file, and names the file and the block where it is damaged.
+  With `--samples 0` it does only that.
 
 ## 31 December 2026
 

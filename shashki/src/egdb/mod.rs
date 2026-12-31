@@ -143,6 +143,16 @@ impl Tables {
         Ok(tables)
     }
 
+    /// Checks the index of every packed file. `dir` is where the tables were opened.
+    fn check(&self, dir: &Path) -> io::Result<()> {
+        for (i, file) in self.maps.iter().enumerate() {
+            if let File::Packed(file) = file {
+                file.check().map_err(|e| crate::about(&packed_name(dir, i + 2), e))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Whether a board can be looked up.
     #[inline(always)]
     pub fn covers(&self, b: &Board) -> bool {

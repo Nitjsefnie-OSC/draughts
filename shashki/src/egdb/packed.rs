@@ -69,6 +69,23 @@ impl Packed {
         Ok(packed)
     }
 
+    /// Checks that every block starts where the one before it ends. [`Packed::open`] does not, because this reads
+    /// a byte of every block, so nearly all pages of a large file.
+    pub fn check(&self) -> io::Result<()> {
+        let bytes = self.map.bytes();
+        let mut end = self.blocks;
+        for number in 0..(self.blocks - self.offsets) / 4 {
+            let start = self.block(number);
+            let Some(&distinct) = bytes.get(start).filter(|_| start == end) else {
+                let error = format!("damaged: block {number} starts at byte {start}, not at byte {end}");
+                return Err(io::Error::new(io::ErrorKind::InvalidData, error));
+            };
+            let distinct = distinct as usize;
+            end = start + 1 + distinct + BLOCK * code_bits(distinct) / 8;
+        }
+        Ok(())
+    }
+
     #[inline(always)]
     fn block(&self, number: usize) -> usize {
         let bytes = self.map.bytes();
