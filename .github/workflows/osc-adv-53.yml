@@ -1,0 +1,105 @@
+name: osc-adv-53
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: the 40-character commit to test
+        required: true
+permissions:
+  contents: read
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.target_ref }}
+          persist-credentials: false
+      - name: Provenance
+        run: |
+          echo "tested_target_ref=${{ inputs.target_ref }}"
+          echo "checked-out SHA: $(git rev-parse HEAD)"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --component rustfmt
+      - run: cd shashki && cargo fmt --check
+      - if: always()
+        run: cargo test --manifest-path shashki/Cargo.toml --locked --lib egdb
+  sanitizer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTC_BOOTSTRAP: 1
+      RUSTFLAGS: -C target-cpu=x86-64-v3 -Zsanitizer=address
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.target_ref }}
+          persist-credentials: false
+      - name: Provenance
+        run: |
+          echo "tested_target_ref=${{ inputs.target_ref }}"
+          echo "checked-out SHA: $(git rev-parse HEAD)"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - run: cargo test --manifest-path shashki/Cargo.toml --locked --lib --target x86_64-unknown-linux-gnu
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTFLAGS: -C target-cpu=x86-64-v3
+      CARGO_PROFILE_TEST_OPT_LEVEL: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.target_ref }}
+          persist-credentials: false
+      - name: Provenance
+        run: |
+          echo "tested_target_ref=${{ inputs.target_ref }}"
+          echo "checked-out SHA: $(git rev-parse HEAD)"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - run: cd shashki && cargo run --locked -- tables build --pieces 4 --threads 4 --out db
+      - run: cd lab/selfplay && cargo test --locked
+      - run: cd lab/exam && cargo test --locked
+      - run: cd puzzles && cargo test --locked
+  time:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.target_ref }}
+          persist-credentials: false
+      - name: Provenance
+        run: |
+          echo "tested_target_ref=${{ inputs.target_ref }}"
+          echo "checked-out SHA: $(git rev-parse HEAD)"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - run: |
+          cd shashki
+          cargo build --release --locked --bin shashki
+          s=target/release/shashki
+          $s tables build --pieces 6 --threads 4 --out db
+          for n in 2 3 4 5 6; do $s tables pack --pieces $n --tables db && rm db/$n.tbl; done
+          ls -l db
+          for most in 5 6; do
+            mkdir d$most; for n in $(seq 2 $most); do ln db/$n.pak d$most/; done
+            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
+            echo "up to $most pieces, not in memory, then in memory"
+            time $s tables verify --tables d$most --samples 0
+            time $s tables verify --tables d$most --samples 0
+          done
+      - name: One changed byte in a group start, and one changed bit in a block offset
+        run: |
+          cd shashki
+          cp db/6.pak whole
+          for change in "64 + 8 + 7" "64 + 8 * 200 + 4 * 1000000"; do
+            cp whole new; mv new db/6.pak
+            python3 -c "f = open('db/6.pak', 'r+b'); at = $change; f.seek(at); b = f.read(1)[0] ^ 1; f.seek(at); f.write(bytes([b])); print('byte', at)"
+            target/release/shashki tables verify --tables db --samples 0 || echo "exit $?"
+          done
