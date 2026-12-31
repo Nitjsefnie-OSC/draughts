@@ -10,14 +10,15 @@
 #   - site [keeps its own if: (true) - evaluated as written on workflow_dispatch too]
 #   - lab [keeps its own if: (true) - evaluated as written on workflow_dispatch too]
 #   - play [keeps its own if: (true) - evaluated as written on workflow_dispatch too]
+#   - lean [keeps its own if: (true) - evaluated as written on workflow_dispatch too]
 # Ungated (not emitted; needs edges dropped, if: gates on needs.<job>.outputs.* read true): changes
 # DELIBERATELY EXCLUDED (loud):
 #   - strength: not in the keep list
+#   - offers: not in the keep list
 #   - sanitizer: not in the keep list
 #   - programs: not in the keep list
 #   - collect: not in the keep list
 #   - verus: not in the keep list
-#   - lean: not in the keep list
 #   - ci: not in the keep list
 
 name: OSC manual CI
@@ -34,6 +35,9 @@ permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: 1.100.1
+defaults:
+  run:
+    shell: bash
 jobs:
   quick:
     runs-on: ubuntu-24.04
@@ -126,7 +130,7 @@ jobs:
         # The networks are part of the module. Empty files will do here.
         mkdir -p shashki/nets/bots
         jq -r '.bots_sha256 | keys[] | "shashki/nets/bots/" + .' play/wasm/release.json | xargs touch shashki/nets/web-{champion,endings}.bin
-        for crate in play/wasm play/wasm/composer; do (cd $crate && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings); done
+        for crate in play/wasm play/wasm/composer play/wasm/explorer; do (cd $crate && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings); done
   engine:
     if: 'true'
     runs-on: ${{ matrix.runner }}
@@ -227,8 +231,8 @@ jobs:
         node-version: 26
         package-manager-cache: false
     - name: Texts, notation, GIFs and estimates of the pages
-      run: for test in words notation moves gif puzzles; do node "play/test_$test.mjs";
-        done
+      run: for test in words notation moves gif puzzles symbols analysis; do node
+        "play/test_$test.mjs"; done
     - uses: ./.github/actions/networks
     - name: The real website cannot be built from stand-ins
       run: |
@@ -255,12 +259,13 @@ jobs:
         check online node play/wasm/check-online.mjs --redis &
         check moves node play/test_online.mjs &
         check pages node play/wasm/check-pages.mjs &
+        check explorer node play/wasm/check-explorer.mjs &
         check native python3 play/wasm/check-native.py &
         bad=0; for one in $(jobs -p); do wait "$one" || bad=1; done; exit $bad
     - name: Sizes
       run: |
         cd play/wasm/target/site
-        { echo '| file of the website | bytes |'; echo '|---|---|'; stat -c '| %n | %s |' private/champion.wasm public/composer.wasm
+        { echo '| file of the website | bytes |'; echo '|---|---|'; stat -c '| %n | %s |' private/champion.wasm public/composer.wasm public/explorer*.wasm public/*.gz
           echo "| all of public | $(du -bs public | cut -f1) |"; } >> "$GITHUB_STEP_SUMMARY"
   lab:
     if: 'true'
@@ -307,10 +312,11 @@ jobs:
         ../.venv/bin/python -m pytest -q -rs tests | tee "$RUNNER_TEMP/tests.txt"
         # A test that finds nothing to work with is skipped in silence. Only the file of recipe 4, which is not public, may be missing.
         if grep -E 'selfplay is not built|private network|could not import' "$RUNNER_TEMP/tests.txt"; then echo "::error::Tests were skipped"; exit 1; fi
-    - name: What the public notebooks do with main
+    - name: What the public notebooks do with main, and the lessons on endings in
+        miniature
       run: |
         cd lab
-        PROGRAMS="$RUNNER_TEMP/programs" CHAMPION6="$PWD/../shashki/nets" ../.venv/bin/python -m pytest -q tests/test_notebooks.py
+        PROGRAMS="$RUNNER_TEMP/programs" CHAMPION6="$PWD/../shashki/nets" ../.venv/bin/python -m pytest -q tests/test_notebooks.py tests/test_lessons.py
   play:
     if: 'true'
     runs-on: ubuntu-24.04
@@ -343,6 +349,7 @@ jobs:
     - name: The engine, the provers and four-piece tables
       run: |
         cp shashki/nets/web-champion.bin shashki/nets/champion.bin
+        cp shashki/nets/web-endings.bin shashki/nets/champion-endings.bin
         (cd shashki && cargo build --release --locked --bins --example survive)
         (cd puzzles && cargo build --release --locked)
         (cd proofs && lake build cert)
@@ -350,3 +357,48 @@ jobs:
     - name: The board on the oldest and the newest Python
       run: for version in 3.10 3.12 3.14; do uv run --no-project --python "$version"
         play/test_play.py; done
+  lean:
+    if: 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+        persist-credentials: false
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+    - run: .github/scripts/lean.sh
+    - name: The proofs, what they rest on, and the kernel once more
+      run: |
+        cd proofs
+        lake build --wfail Shashki compare cert
+        lake env lean --run Axioms.lean Shashki
+        lake env leanchecker Shashki
+    - name: The rules against the engine
+      run: |
+        cd proofs
+        cargo build --release --locked --manifest-path compare/Cargo.toml
+        compare/target/release/compare 200000 99 > "$RUNNER_TEMP/positions.txt"
+        lake exe compare "$RUNNER_TEMP/positions.txt"
+    - name: Certificates of the engine against the checker
+      run: |
+        (cd shashki && cargo build --release --locked --bin shashki --example survive)
+        cd play
+        python3 -m unittest -v test_play.PlayTests.test_short_win_and_loss test_play.PlayTests.test_one_king_against_two test_play.PlayTests.test_incomplete_proof
+    - name: Three kings against one, solved in Lean
+      if: 'true'
+      run: |
+        cd proofs
+        lake build Endings
+        lake env lean --run Axioms.lean Shashki Endings
