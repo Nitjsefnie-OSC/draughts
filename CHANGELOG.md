@@ -13,6 +13,8 @@ the engine is known by its champion and by the commit. What is on `main`, but no
   of its nodes looks for a win that was missed, and a move is changed only if a search of the position after it confirms that. It is off
   unless it is asked for. The website does it at 500,000 nodes, the level that is chosen at first: +2.1 ± 1.2 Elo in 6,000 games against
   champion 6.1 without it.
+- **Board:** with `play.py`, a new game or a step back during the computer's thought ends that thought. Before, the computer's next move waited
+  for it.
 
 ## 31 December 2026
 

@@ -16,6 +16,7 @@ import json
 import re
 import select
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -107,7 +108,26 @@ class Engine:
             lines = self.until("moves:")
         return {"result": outcome, "fen": lines[-2], "moves": lines[-1].split()[1:]}
 
-    def go(self, moves, fen, ms, nodes=None, depth=None):
+    def searched(self, page):
+        """The lines of a search. It stops when `page`, the connection of the page that asks, is closed: the next question waits for it."""
+        here, there = socket.socketpair()
+
+        def watch():
+            # A page sends nothing after its question, so there is something to read only when it hung up.
+            if page in select.select([page, there], [], [])[0]:
+                self.send("stop")
+
+        watcher = threading.Thread(target=watch)
+        with there:
+            with here:
+                watcher.start()
+                lines = self.until("bestmove")
+            # Before the lock is free: a late "stop" would end the search of the next question.
+            watcher.join()
+        return lines
+
+    def go(self, moves, fen, ms, nodes=None, depth=None, page=None):
+        """None if `page` was closed first."""
         with self.lock:
             if depth:
                 # What an earlier search left in the table would change the estimate: the same question has to get the same answer.
@@ -115,7 +135,9 @@ class Engine:
             self.position(moves, fen)
             # With several kings a depth can take very long, and a search that the time ends can end elsewhere each time.
             self.send(f"go depth {depth} nodes 1000000 movetime {ms}" if depth else f"go nodes {nodes}" if nodes else f"go movetime {ms}")
-            lines = self.until("bestmove")
+            lines = self.searched(page) if page else self.until("bestmove")
+        if page and select.select([page], [], [], 0)[0]:
+            return None
         answer = {"move": lines[-1].split()[1]}
         infos = [line for line in lines if re.match(r"info depth \d+ score ", line)]
         if infos:
@@ -342,15 +364,15 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"verdict": verdict}
             elif self.path == "/settle":
                 result = self.server.prover.settle(self.server.rules.state(moves, fen), min(max(int(request["ms"]), 100), 60000), self.connection)
-                # Nobody reads the answer to a page that hung up.
-                if result is None:
-                    return
             elif self.path == "/state":
                 result = self.server.rules.state(moves, fen)
             elif self.path == "/go":
                 result = self.choose(moves,fen,request)
             else:
                 return self.answer(404, "text/plain", b"not found")
+            # Nobody reads the answer to a page that hung up.
+            if result is None:
+                return
             self.answer(200, "application/json", json.dumps(result).encode())
         except (ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             self.answer(400, "application/json", json.dumps({"error": str(error)}).encode())
@@ -381,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
         # A short search, an estimate or the answer to a puzzle, does not wait for the thought about a move.
         engine = self.server.estimates if "nodes" in request else self.server.engine
         depth = min(max(int(request["depth"]),1),60) if request.get("depth") else None
-        return engine.go(moves,fen,min(max(int(request["ms"]),10),60000),depth=depth)
+        return engine.go(moves,fen,min(max(int(request["ms"]),10),60000),depth=depth,page=self.connection)
 
     def log_message(self, *_):
         pass
