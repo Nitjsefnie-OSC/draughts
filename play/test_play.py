@@ -197,6 +197,13 @@ class PlayTests(unittest.TestCase):
             self.assertIn(ask(path, body, 10)[0], status, path)
         self.assertTrue(thought.is_alive())
 
+    def test_a_page_that_hangs_up_stops_its_thought(self):
+        ask = self.served()
+        for question in {'moves': [], 'ms': 20000}, {'moves': [], 'ms': 20000, 'nodes': 25000}:
+            self.assertEqual(ask('/go', question, 0.5), (None, None))
+            # The next move waits only for the end of the thought that was given up.
+            self.assertEqual(ask('/go', question | {'moves': ['c3-d4'], 'ms': 100}, 10)[0], 200)
+
     def test_an_estimate_has_its_depth_and_is_the_same_each_time(self):
         ask = self.served()
         estimate = lambda move: ask('/go', {'moves': [move], 'ms': 5000, 'depth': 8, 'nodes': 25000}, 10)[1]

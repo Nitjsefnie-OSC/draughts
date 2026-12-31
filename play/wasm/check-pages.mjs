@@ -153,6 +153,14 @@ try {
     disturb(); await send(); await until("the second answer", `${played}.split(" ").length === 4`); await text("#status", "Your move"); await press("#undo"); await back();
     disturb("/state", "fail"); await send(); await text("#status", "^The server cannot be reached"); await press("#undo"); await until("the start", `${here} === "the start"`);
   });
+  // Who begins a new game or takes a move back during the computer's thought gives it up, and the page hangs up.
+  await page("/", async ({press, choose, move, text, until, run, disturb}) => {
+    await run("{ const send = fetch; window.thoughts = []; window.fetch = (path, how) => { if (path === '/go') thoughts.push(how.signal); return send(path, how); }; }");
+    await text("#status", "Standard starting position"); await press("#vary"); disturb("/go", 4000); const given = n => until(`thought ${n} given up`, `thoughts.length === ${n} && thoughts.every(signal => signal?.aborted)`);
+    await press("#start"); await text("#status", "Your move"); await move("c3-b4"); await text("#status", "The computer is thinking"); await press("#undo"); await given(1); await text("#status", "Your move");
+    await move("c3-d4"); await text("#status", "The computer is thinking"); await press("#new"); await given(2);
+    disturb(); await press("#start"); await text("#status", "Your move"); await move("c3-b4"); await until("the answer of the computer", `${played}.includes(" ")`); await text("#status", "Your move"); assert.equal(await run("thoughts.at(-1).aborted"), false);
+  });
   // The game stays when the page is loaded again: the moves with a variation, the note, the place, the side below and the choices.
   await page("/", async ({press, choose, move, text, until, run, disturb}) => {
     const again = async () => { await run("window.stale = true; location.reload()"); await until("the page again", '!window.stale && document.readyState === "complete"'); };
