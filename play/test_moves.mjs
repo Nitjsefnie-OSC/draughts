@@ -5,14 +5,14 @@ import {runInNewContext} from "node:vm";
 
 const source = name => readFileSync(new URL(name, import.meta.url), "utf8"), page = source("index.html");
 const part = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
-const asks = [], searches = [], drawn = [], limits = [];
+const asks = [], drawn = [], limits = [], sent = [], said = [], signals = [];
 const world = runInNewContext(source("i18n.js").split("// From here on only for pages")[0] + source("words.js") + source("board.js").match(/^const within.*$/m)[0]
-  + "\nlet node, exploring = true, root = 'W:Wa1:Bh8', answers = {}, moving = null, evaluated = null;\nconst path = n => n.moves, wait = () => Promise.resolve(), replies = () => drawn.push(node.replies.map(r => r.move).join());\n"
-  + "const ask = async (where, about) => { asks.push(where + ' ' + about.moves.at(-1)); if (where === '/go') searches.push(about); const a = answers[where + ' ' + about.moves.at(-1)]; if (!a) throw new Error('busy'); return a; };\n"
+  + "\nlet node, exploring = true, root = 'W:Wa1:Bh8', answers = {}, moving = null, evaluated = null, run = 0, baseline = 14, editing = false, auto = true;\nconst $ = () => ({value: baseline});\nconst render = () => { said.length = 0; replies(); }, say = text => said.push(text()), cause = err => err.message;\nconst path = n => n.moves, wait = () => Promise.resolve(), replies = () => drawn.push(node.replies.map(r => r.move).join());\n"
+  + "const ask = async (where, about, signal) => { asks.push(where + ' ' + about.moves.at(-1)); sent.push(about); signals.push(signal); const a = answers[where + ' ' + about.moves.at(-1)]; if (!a) throw new Error('busy'); return a; };\n"
   + page.match(/^const inWords=.*$/m)[0] + "\n" + part("const LATE=", "// Fixed, and apart from")
-  + part("function left(){", "async function each(")
-  + "\n;({compared, ended, searched, worth, reads, learn, proofAt, proofOf, evaluate, arrange, within, speak: code => { lang = code; }, on: (n, a) => { node = n; answers = a; left(); }, off: () => { exploring = false; }})", {asks, searches, drawn, AbortController, setTimeout: (end, ms) => limits.push({end, ms})});
-const {compared, ended, searched, worth, reads, learn, proofAt, proofOf, evaluate, arrange, within, speak, on, off} = world;
+  + part("function left(){", "async function each(") + "\nconst show = n => { run++; " + page.match(/^ *if\(deep&&n!==deep\.at\).*$/m)[0] + "};"
+  + "\n;({compared, ended, searched, worth, reads, learn, proofAt, proofOf, evaluate, arrange, within, speak: code => { lang = code; }, on: (n, a) => { node = n; answers = a; left(); }, off: () => { exploring = false; }, deepens, due, reachedDepth, deepen, show, running: () => deep, set: n => { baseline = n; }, resume: () => { exploring = true; }})", {asks, drawn, sent, said, signals, AbortController, setTimeout: (end, ms) => limits.push({end, ms})});
+const {compared, ended, searched, worth, reads, learn, proofAt, proofOf, evaluate, arrange, within, speak, on, off, deepens, due, reachedDepth, deepen, show, running, set, resume} = world;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // The engine speaks for the side that answers the move, the list for the side that makes it.
@@ -73,15 +73,15 @@ assert.equal(here.estimates, null);
 assert.deepEqual(here.replies.map(r => [r.move, r.estimate.kind]), [["c", "won"], ["a", "cp"], ["b", "failed"]]);
 assert.equal(asks.length, 5); assert.equal(drawn.at(-1), "c,a,b");
 // Without a depth the estimate depends on the computer, and without nodes play.py asks the engine of the game.
-assert.deepEqual(plain(searches[0]), {fen: "W:Wa1:Bh8", moves: ["a"], ms: 1500, depth: 14, nodes: 25000});
+assert.deepEqual(plain(sent.find(q => q.depth)), {fen: "W:Wa1:Bh8", moves: ["a"], ms: 1500, depth: 14, nodes: 25000});
 on(here, {"/state b": open, "/go b": go(-500)});
 await evaluate(here); assert.equal(asks.length, 5);
 assert.deepEqual(here.replies.map(r => r.move), ["c", "a", "b"]);
-// A proof that is known before the estimates does not change the places.
+// A move that is proved to win before the estimates come stands first.
 const proved = {fen: "W:WKa1:BKh8:9", result: "*"}, known = {moves: [], children: [], state: {moves: ["a", "b"]}};
 learn({state: proved}, lost);
 on(known, {"/state a": proved, "/go a": go(10), "/state b": open, "/go b": go(-10)}); await evaluate(known);
-assert.deepEqual(known.replies.map(r => r.move), ["b", "a"]);
+assert.deepEqual(known.replies.map(r => r.move), ["a", "b"]);
 asks.length = 5;
 // Nothing is asked about a position that is not on the board, or not explored.
 const other = {moves: ["a"], children: [], state: {moves: ["d"]}};
@@ -175,7 +175,7 @@ on(other, {}); await evaluate(other); assert.equal(asks.length, before);
 // The thought of the computer. What drops it hangs up as well, because play.py stops a search only then, and the next move waits for it.
 {
   const asked = [], said = [];
-  const world = runInNewContext(part("let run=0;", "let broken=") + "let node, broken = false, sending = 0, auto = true, checked = null;\n"
+  const world = runInNewContext(part("let run=0;", "let broken=") + "let node, broken = false, sending = 0, auto = true, checked = null, deep = null;\n"
     + "const root = 'W:Wa1:Bh8', path = n => n.moves, side = () => 'W', over = () => node.over, computer = () => true, forced = () => false, players = () => 'pc', board = {}, wait = async () => {}, load = wait;\n"
     + "const $ = id => ({id, value: '1000', checked: true}), T = text => text, inWords = T, render = () => {}, cause = err => err.message, write = (el, text) => said.push(el.id + ' ' + text()), say = text => said.push(text());\n"
     + "const enter = async (n, id) => { if (id === run) node = n; }, child = (n, move) => ({moves: [...n.moves, move], state: {moves: []}, over: true});\n"
@@ -200,4 +200,74 @@ on(other, {}); await evaluate(other); assert.equal(asks.length, before);
 // A request is given up at its limit.
 assert.ok(limits.length && limits.every(l => l.ms === 15000));
 const signal = within(20); assert.equal(signal.aborted, false); limits.at(-1).end(); assert.equal(signal.aborted, true);
+
+// Deeper. Every estimate remembers the depth that was reached; the baseline is sent with the question.
+resume(); set(16);
+const at = n => ({fen: "W:WKe1:BKh8:" + n, result: "*"}), deepGo = (score, depth) => ({kind: "cp", score, depth, pv: []});
+const d = {moves: [], children: [], state: {moves: ["a", "b", "c", "d", "e"]}};
+on(d, {"/state a": at(1), "/go a": deepGo(-30, 16), "/state b": at(2), "/go b": deepGo(-20, 15), "/state c": at(3), "/go c": deepGo(-10, 16),
+  "/state d": at(4), "/go d": {kind: "win", score: -4, depth: 16, pv: ["x", "y", "z", "w"]}, "/state e": {result: "Black wins"}});
+await evaluate(d); set(14);
+assert.ok(sent.filter(q => q.depth).slice(-4).every(q => q.depth === 16 && q.ms === 1500 && q.nodes === 25000));
+assert.deepEqual(d.replies.map(r => [r.move, r.depth, r.tried]), [["e", undefined, undefined], ["d", 16, undefined], ["a", 16, undefined], ["b", 15, undefined], ["c", 16, undefined]]);
+// Only an estimate in men is searched deeper: not the end of the game, not a forced win, not a settled move. "?" and "…" from Prove settle nothing.
+const [, , ra, rb, rc] = d.replies;
+// The depth is said only where a move has less than was asked: here b, once the baseline is 16 again.
+assert.equal(reachedDepth(d), ""); set(16); assert.equal(reachedDepth(d), "Depth 15–16 of 16"); assert.equal(reachedDepth({replies: [ra, rc]}), ""); set(14); assert.equal(reachedDepth({}), "");
+ra.proof = {verdict: "unknown"}; rb.proof = {verdict: "asking"};
+assert.deepEqual(d.replies.map(deepens), [false, false, true, true, true]);
+// The baseline had 1.5 s for each move and a deeper search has more: b, cut short at 15, can still be searched to 16.
+assert.deepEqual(due(d, 16).map(r => r.move), ["b"]); assert.deepEqual(due(d, 18).map(r => r.move), ["a", "b", "c"]);
+// A click: one question at a time, on the engine for estimates, and a move settled meanwhile is not asked about.
+const q18 = {"/go a": hung(), "/go b": deepGo(-50, 18), "/go c": deepGo(5, 17)};
+on(d, q18); let n = asks.length; said.length = 0;
+const run18 = deepen(d, 18); await turn();
+assert.deepEqual(asks.slice(n), ["/go a"]); assert.deepEqual(plain(sent.at(-1)), {fen: "W:Wa1:Bh8", moves: ["a"], ms: 8000, depth: 18, nodes: 1e9});
+assert.equal(running().at, d); assert.equal(running().depth, 18);
+learn(rb, lost); q18["/go a"].answer(deepGo(-40, 18)); await run18;
+assert.deepEqual(asks.slice(n), ["/go a", "/go c"]); assert.equal(running(), null);
+// Sorted with the proofs when it ends: b is proved to win and stands above the estimates, whatever its own estimate.
+assert.deepEqual(d.replies.map(r => [r.move, r.depth, r.tried]), [["e", undefined, undefined], ["d", 16, undefined], ["b", 15, undefined], ["a", 18, 18], ["c", 17, 18]]);
+assert.equal(reachedDepth(d), "Time ran out: depth 17 of 18");
+// c ended at its limit below 18: the same click asks nothing again.
+n = asks.length; await deepen(d, 18); assert.equal(asks.length, n); assert.deepEqual(due(d, 20).map(r => r.move), ["a", "c"]);
+// A failure stops the search, says its cause, and leaves the button to try again; the next search writes the status anew.
+on(d, {}); n = asks.length;
+await deepen(d, 20);
+assert.deepEqual(asks.slice(n), ["/go a"]); assert.deepEqual(said, ["busy"]); assert.equal(running(), null); assert.deepEqual(due(d, 20).map(r => r.move), ["a", "c"]);
+{ const q = {"/go a": hung()}; on(d, q); const going = deepen(d, 20); await turn(); assert.deepEqual(said, []); on(here, {}); q["/go a"].fail(new Error("aborted")); await going; assert.deepEqual(said, []); }
+// A move on the board stops it before anything else is asked; so does leaving, and switching Explore off.
+for (const leave of [() => show({}), () => on(here, {}), () => { off(); on(d, {}); resume(); }]) {
+  const q = {"/go a": hung(), "/go c": deepGo(1, 20)}; on(d, q); n = asks.length;
+  const going = deepen(d, 20); await turn(); const stop = signals.at(-1);
+  leave(); assert.equal(running(), null); assert.equal(stop?.aborted, true);
+  q["/go a"].fail(new Error("aborted")); await going; assert.deepEqual(asks.slice(n), ["/go a"]); assert.equal(ra.tried, 18);
+}
+// Showing the position that is on the board again does not stop it.
+{ const q = {"/go a": hung(), "/go c": deepGo(1, 20)}; on(d, q); n = asks.length;
+  const going = deepen(d, 20); await turn(); const same = running(); show(d); assert.equal(running(), same);
+  q["/go a"].answer(deepGo(-41, 20)); await going;
+  assert.deepEqual(asks.slice(n), ["/go a", "/go c"]); assert.equal(running(), null); assert.equal(ra.depth, 20); assert.equal(rc.depth, 20); }
+// Another depth while it runs: the question on its way is not given up, and the next ones have the new depth.
+{ const q = {"/go a": hung(), "/go c": deepGo(2, 22)}; on(d, q); n = sent.length;
+  const going = deepen(d, 21); await turn(); const first = running();
+  deepen(d, 22); assert.equal(running(), first); assert.equal(first.depth, 22); assert.equal(first.stop.signal.aborted, false); assert.equal(sent.length, n + 1);
+  q["/go a"].answer(deepGo(-42, 21)); await going;
+  assert.deepEqual(sent.slice(n).map(s => s.moves.at(-1) + s.depth), ["a21", "a22", "c22"]);
+  assert.equal(running(), null); assert.equal(ra.tried, 22); assert.equal(rc.depth, 22); }
+// An answer with less depth than the move has does not take its place, and the move is not asked for that depth again.
+on(d, {"/go a": deepGo(-99, 20), "/go c": deepGo(-3, 24)}); await deepen(d, 24);
+assert.deepEqual([ra.depth, ra.tried, ra.estimate.score], [21, 24, 42]); assert.deepEqual([rc.depth, rc.estimate.score], [24, 3]); assert.equal(due(d, 24).length, 0);
+// A move that no deeper search has asked about did not run out of time.
+assert.equal(reachedDepth({replies: [{...ra, depth: 14, tried: undefined}, {...ra, depth: 21, tried: 22}]}), "Time ran out: depth 21 of 22");
+// A higher baseline searches the moves on the board at once, a lower one nothing. A search that runs there is not changed by it.
+{ const began = [], box = {value: "14", selectedIndex: 0}, at = {replies: [{estimate: {}}]};
+  const choose = (i, deep = null) => { began.length = 0; Object.assign(box, {value: ["14", "16"][i], selectedIndex: i}); runInNewContext(page.match(/^\$\("depth"\)\.onchange=.*$/m)[0] + "\nbox.onchange();",
+    {$: () => box, box, deep, node: at, exploring: true, over: () => false, replies() {}, deepen: (n, depth) => began.push(depth)}); return began.join(); };
+  assert.equal(choose(1), "16"); assert.equal(choose(0), ""); assert.equal(choose(1, {}), ""); }
+// Nothing about depth outside the part that the website hides.
+const inside = id => page.indexOf('id="proving"') < page.indexOf('id="' + id + '"') && page.indexOf('id="' + id + '"') < page.indexOf('id="settled"');
+assert.ok(["base", "depth", "reached", "deeper"].every(inside)); assert.ok(!/id="base"[^>]*hidden/.test(page));
+// The move on the board hangs up before its position is asked for.
+assert.ok(page.indexOf("if(deep&&n!==deep.at)") < page.indexOf("await enter(n,id)"));
 console.log("Passed the estimates and proofs of the possible moves.");

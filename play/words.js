@@ -31,10 +31,21 @@ const WORDS = {
   "Continue": ["Продовжити", "Продолжить"],
   "Explore moves": ["Аналіз ходів", "Анализ ходов"],
   "Stop exploring": ["Закінчити аналіз", "Закончить анализ"],
-  "Looks for a proof that the position is won, drawn or lost, for up to 10 seconds. While exploring also for each move, for up to 3 seconds. Of the game before, only the plies without a capture or a man's move are counted, and no other drawing rule.":
-    ["Шукає доведення, що позиція виграна, нічийна або програна, до 10 секунд. Під час аналізу – також для кожного ходу, до 3 секунд. З уже зіграних ходів партії враховуються лише півходи без взяття й без ходу простою шашкою, а інші правила нічиєї – ні.",
-     "До 10 секунд ищет доказательство, что позиция выигранная, ничейная или проигранная. Во время анализа — также для каждого хода, до 3 секунд. Из сыгранной партии учитывается только число полуходов без взятий и без ходов простыми, другие правила ничьей не учитываются."],
+  "Looks for a proof that the position is won, drawn or lost, for up to 10 seconds, and for each move, for up to 3 seconds. Of the game before, only the plies without a capture or a man's move are counted, and no other drawing rule.":
+    ["Шукає доведення, що позиція виграна, нічийна або програна, до 10 секунд, а для кожного ходу – до 3 секунд. З уже зіграних ходів партії враховуються лише півходи без взяття й без ходу простою шашкою, а інші правила нічиєї – ні.",
+     "До 10 секунд ищет доказательство, что позиция выигранная, ничейная или проигранная, и до 3 секунд — для каждого хода. Из сыгранной партии учитывается только число полуходов без взятий и без ходов простыми, другие правила ничьей не учитываются."],
   "Prove": ["Довести", "Доказать"],
+  "Baseline depth": ["Базова глибина", "Базовая глубина"],
+  "The moves of a position are searched this many plies deep when it is first explored.": ["Ходи позиції прораховуються на стільки півходів, коли її вперше аналізують.", "Ходы позиции просчитываются на столько полуходов при первом её анализе."],
+  "Time ran out: depth {n} of {m}": ["Час вийшов: глибина {n} з {m}", "Время вышло: глубина {n} из {m}"],
+  "Depth {n} of {m}": ["Глибина {n} з {m}", "Глубина {n} из {m}"],
+  // After the baseline depth, which is 14 or 16: one form of the word fits both.
+  "plies": ["півходів", "полуходов"],
+  "How deep the moves of this position were searched": ["На стільки півходів прораховано ходи цієї позиції", "На столько полуходов просчитаны ходы этой позиции"],
+  "Deeper": ["Глибше", "Глубже"],
+  "Searches the moves of this position again, to the depth on the button. Only this position, and up to 8 seconds for each move.":
+    ["Заново прораховує ходи цієї позиції до глибини, вказаної на кнопці. Лише цю позицію, до 8 секунд на хід.",
+     "Заново просчитывает ходы этой позиции до глубины, указанной на кнопке. Только эту позицию, до 8 секунд на ход."],
   "Possible moves": ["Можливі ходи", "Возможные ходы"],
   "Moves and variations": ["Ходи й варіанти", "Ходы и варианты"],
   "Take back": ["Взяти хід назад", "Взять ход назад"],
