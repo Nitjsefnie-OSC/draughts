@@ -144,7 +144,8 @@ class Engine:
                 self.send("ucinewgame")
             self.position(moves, fen)
             # With several kings a depth can take very long, and a search that the time ends can end elsewhere each time.
-            command = f"go depth {depth} nodes 1000000 movetime {ms}" if depth else f"go nodes {nodes}" if nodes else f"go movetime {ms}"
+            # A deeper search asks for more.
+            command = f"go depth {depth} nodes {max(nodes or 0, 1000000)} movetime {ms}" if depth else f"go nodes {nodes}" if nodes else f"go movetime {ms}"
             lines = self.search(command, page)
         if lines is None:
             return None
@@ -412,10 +413,10 @@ class Handler(BaseHTTPRequestHandler):
             book = [m for m in self.server.book.get(state["fen"],[]) if m in state["moves"]]
             if book:
                 return {"move":random.choice(book),"source":"Opening book"}
-        # A short search, an estimate or the answer to a puzzle, does not wait for the thought about a move.
+        # An estimate, a deeper search or the answer to a puzzle does not wait for the thought about a move, only for each other.
         engine = self.server.estimates if "nodes" in request else self.server.engine
         depth = min(max(int(request["depth"]),1),60) if request.get("depth") else None
-        return engine.go(moves,fen,min(max(int(request["ms"]),10),60000),depth=depth,page=self.connection)
+        return engine.go(moves,fen,min(max(int(request["ms"]),10),60000),nodes=int(request.get("nodes",0)) if depth else None,depth=depth,page=self.connection)
 
     def log_message(self, *_):
         pass

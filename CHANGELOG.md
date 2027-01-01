@@ -17,6 +17,9 @@ the engine is known by its champion and by the commit. What is on `main`, but no
   computer's next move waited for its end: a move of 1 s took 6.5 s when a thought of 6 s had been given up after half a second (#163).
 - **Endgame tables:** `shashki tables verify` also checks the index of a packed file, and names the file and the block where it is damaged.
   With `--samples 0` it does only that.
+- **Explore:** with `play.py`, a baseline depth of 14 or 16 half-moves can be chosen for the estimates, and the buttons 16 to
+  22 beside "Prove" search the moves of the position on the board deeper. A move that is proved to win stands above
+  the estimates when the list is sorted again. "Prove" is shown only while exploring.
 
 ## 31 December 2026
 
