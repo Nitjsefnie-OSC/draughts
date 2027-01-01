@@ -143,12 +143,20 @@ impl Tables {
         Ok(tables)
     }
 
-    /// Checks the index of every packed file. `dir` is where the tables were opened.
+    /// Checks the index of every packed file, also of one that is not used because its raw file is there.
+    /// `dir` is where the tables were opened.
     fn check(&self, dir: &Path) -> io::Result<()> {
         for (i, file) in self.maps.iter().enumerate() {
-            if let File::Packed(file) = file {
-                file.check().map_err(|e| crate::about(&packed_name(dir, i + 2), e))?;
-            }
+            let packed = packed_name(dir, i + 2);
+            let checked = match file {
+                File::Packed(file) => file.check(),
+                File::Raw(raw) if packed.exists() => {
+                    Packed::open(&packed, i + 2, raw.bytes().len() - HEADER).and_then(|file| file.check())
+                }
+                File::Raw(_) => continue,
+            };
+            checked.map_err(|e| crate::about(&packed, e))?;
+            println!("{}: every block starts where the one before it ends", packed.display());
         }
         Ok(())
     }

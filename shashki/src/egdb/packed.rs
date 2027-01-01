@@ -92,7 +92,8 @@ impl Packed {
         let (group, offset) = (HEADER + 8 * (number / GROUP), self.offsets + 4 * number);
         let group = u64::from_le_bytes(bytes[group..group + 8].try_into().unwrap());
         let offset = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
-        self.blocks + group as usize + offset as usize
+        // Damage can make the sum too large. What is read there is checked, so it only has to be the same in every build.
+        self.blocks.wrapping_add(group as usize).wrapping_add(offset as usize)
     }
 
     /// The value of a position by its number in the raw file.
@@ -193,7 +194,6 @@ mod tests {
         };
         tables("build --pieces 4").unwrap();
         tables("pack --pieces 4").unwrap();
-        std::fs::remove_file(file_name(&dir, 4)).unwrap();
         tables("verify --samples 1000").unwrap();
 
         let path = packed_name(&dir, 4);
@@ -201,14 +201,30 @@ mod tests {
         let count = Balance::all(4).iter().map(Balance::size).sum::<usize>().div_ceil(BLOCK);
         let offsets = HEADER + 8 * count.div_ceil(GROUP);
         let blocks = offsets + 4 * count;
-        // Both ends of a group start and of an offset, and the length of the first block.
-        for (at, block) in [(HEADER + 8, GROUP), (HEADER + 15, GROUP), (offsets + 28, 7), (offsets + 31, 7), (blocks, 1)] {
-            bytes[at] ^= 1;
+        // With the raw file beside it, and alone.
+        for raw in [true, false] {
+            if !raw {
+                std::fs::remove_file(file_name(&dir, 4)).unwrap();
+            }
+            // Both ends of a group start and of an offset, and the length of the first block.
+            for (at, block) in [(HEADER + 8, GROUP), (HEADER + 15, GROUP), (offsets + 28, 7), (offsets + 31, 7), (blocks, 1)] {
+                bytes[at] ^= 1;
+                std::fs::write(&path, &bytes).unwrap();
+                let said = tables("verify --samples 0").map_or_else(|e| e.to_string(), |()| "no damage".into());
+                let named = said.contains("4.pak: damaged: ") && said.contains(&format!(" block {block} "));
+                assert!(named, "byte {at}, raw file {raw}: {said}");
+                bytes[at] ^= 1;
+            }
+            // A group start that is too large to be added to.
+            let group = bytes[HEADER + 8..HEADER + 16].to_vec();
+            bytes[HEADER + 8..HEADER + 16].fill(0xFF);
             std::fs::write(&path, &bytes).unwrap();
-            let said = tables("verify --samples 0").map_or_else(|e| e.to_string(), |()| "no damage".into());
-            assert!(said.contains("4.pak: damaged: ") && said.contains(&format!(" block {block} ")), "byte {at}: {said}");
-            bytes[at] ^= 1;
+            let said = tables("verify --samples 0").unwrap_err().to_string();
+            assert!(said.contains("4.pak: damaged: ") && said.contains(&format!(" block {GROUP} ")), "{said}");
+            bytes[HEADER + 8..HEADER + 16].copy_from_slice(&group);
+            std::fs::write(&path, &bytes).unwrap();
         }
+        tables("verify --samples 1000").unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
